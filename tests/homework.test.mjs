@@ -17,12 +17,13 @@ for (const field of fields) {
     assert.equal(grade(field, [...field.answers, '余分']), 'retry');
   } else {
     for (const answer of field.answers) assert.equal(grade(field, { text: answer }), 'correct');
-    assert.equal(grade(field, { ink: [[[1, 2]]] }), 'handwritten');
     assert.equal(grade(field, { text: '別の答え' }), field.review ? 'review' : 'retry');
   }
 }
 
 const find = id => fields.find(field => field.id === id);
+assert.equal(grade(find('ask-1'), { ink: [[[1, 2]]] }), 'empty');
+assert.equal(grade(find('ask-1'), { ink: [[[1, 2]]], text: 'ビール、飲む？' }), 'correct');
 assert.equal(grade(find('ask-1'), { text: 'ビール、飲む？' }), 'correct');
 assert.equal(grade(find('ask-1'), { text: 'ビール、食べる？' }), 'retry');
 assert.equal(grade(find('refuse-1'), { text: 'うめぼしはちょっと…' }), 'correct');

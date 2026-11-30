@@ -16,7 +16,7 @@ export function grade(field, response) {
     return response.length === field.answers.length && field.answers.every(answer => response.includes(answer)) ? 'correct' : 'retry';
   }
   const value = normalize(response?.text ?? '');
-  if (!value) return response?.ink?.length ? 'handwritten' : 'empty';
+  if (!value) return 'empty';
   if (field.answers.some(answer => normalize(answer) === value)) return 'correct';
   return field.review ? 'review' : 'retry';
 }
@@ -28,85 +28,6 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
-const svgNS = 'http://www.w3.org/2000/svg';
-const boardWidth = 720;
-const boardHeight = 200;
-
-function handwriting(ink, onChange, description) {
-  const details = el('details', { class: 'handwriting' }, el('summary', {}, 'Viết tay'));
-  const board = document.createElementNS(svgNS, 'svg');
-  board.setAttribute('viewBox', `0 0 ${boardWidth} ${boardHeight}`);
-  board.setAttribute('preserveAspectRatio', 'none');
-  board.setAttribute('class', 'ink-board');
-  board.setAttribute('aria-label', 'Ô viết tay: ' + description);
-  board.setAttribute('role', 'img');
-  const undo = el('button', { type: 'button' }, 'Hoàn tác');
-  const clear = el('button', { type: 'button' }, 'Xóa nét');
-  const status = el('span', { class: 'ink-status', role: 'status' });
-  const paths = ink.map(stroke => stroke.map(point => [...point]));
-  let active = null;
-
-  function drawStroke(stroke, path) {
-    const coordinates = stroke.length === 1 ? [stroke[0], stroke[0]] : stroke;
-    path.setAttribute('d', 'M' + coordinates.map(([x, y]) => `${x} ${y}`).join('L'));
-  }
-
-  function redraw() {
-    board.replaceChildren(...paths.map(stroke => {
-      const path = document.createElementNS(svgNS, 'path');
-      drawStroke(stroke, path);
-      return path;
-    }));
-    undo.disabled = clear.disabled = !paths.length;
-    status.textContent = paths.length ? `${paths.length} nét đã lưu trong bản nháp` : 'Ô viết trống';
-  }
-
-  function point(event) {
-    const box = board.getBoundingClientRect();
-    return [
-      Math.round(Math.max(0, Math.min(boardWidth, (event.clientX - box.left) / box.width * boardWidth))),
-      Math.round(Math.max(0, Math.min(boardHeight, (event.clientY - box.top) / box.height * boardHeight)))
-    ];
-  }
-
-  board.addEventListener('pointerdown', event => {
-    if (active || event.button !== 0 || paths.length >= 64) return;
-    const path = document.createElementNS(svgNS, 'path');
-    active = { pointer: event.pointerId, points: [point(event)], path };
-    drawStroke(active.points, path);
-    board.append(path);
-    board.setPointerCapture(event.pointerId);
-  });
-
-  board.addEventListener('pointermove', event => {
-    if (!active || active.pointer !== event.pointerId) return;
-    const samples = event.getCoalescedEvents?.();
-    for (const sample of samples?.length ? samples : [event]) {
-      const [x, y] = point(sample);
-      const [lastX, lastY] = active.points.at(-1);
-      if (active.points.length < 240 && Math.hypot(x - lastX, y - lastY) >= 2) active.points.push([x, y]);
-    }
-    drawStroke(active.points, active.path);
-  });
-
-  function end(event) {
-    if (!active || active.pointer !== event.pointerId) return;
-    if (event.type === 'pointerup') paths.push(active.points);
-    active = null;
-    redraw();
-    onChange(paths);
-  }
-
-  board.addEventListener('pointerup', end);
-  board.addEventListener('pointercancel', end);
-  board.addEventListener('lostpointercapture', end);
-  undo.addEventListener('click', () => { paths.pop(); redraw(); onChange(paths); });
-  clear.addEventListener('click', () => { paths.length = 0; redraw(); onChange(paths); });
-  details.append(el('p', { class: 'ink-help' }, 'Viết trong ô rồi nhập lại câu vào ô chữ nếu muốn chấm tự động.'),
-    board, el('div', { class: 'ink-toolbar' }, undo, clear, status));
-  redraw();
-  return details;
-}
 
 const itemList = section => section.rows.flatMap(row => row.line?.filter(part => typeof part !== 'string') ?? [row.field]);
 const fields = sections.flatMap(itemList);
@@ -116,7 +37,6 @@ const feedback = {
   correct: 'Đúng',
   retry: 'Xem lại câu này',
   review: 'Chưa khớp câu mẫu · Có thể có cách diễn đạt khác',
-  handwritten: 'Đã lưu nét viết · Nhập văn bản để chấm',
   empty: 'Chưa trả lời'
 };
 
@@ -135,13 +55,6 @@ function start() {
   let active = 0;
   let checked = false;
 
-  function cleanInk(value) {
-    if (!Array.isArray(value)) return [];
-    return value.slice(0, 64).filter(stroke =>
-      Array.isArray(stroke) && stroke.length && stroke.length <= 240 && stroke.every(point =>
-        Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
-        point[0] >= 0 && point[0] <= boardWidth && point[1] >= 0 && point[1] <= boardHeight));
-  }
 
   try {
     const saved = JSON.parse(localStorage.getItem(draftKey) || '{}');
@@ -150,7 +63,8 @@ function start() {
       if (!response) continue;
       state[field.id] = field.type === 'multi-select'
         ? [...new Set(Array.isArray(response) ? response : [])].filter(value => typeof value === 'string' && value.length < 30)
-        : { text: typeof response.text === 'string' ? response.text.slice(0, 300) : '', ink: cleanInk(response.ink) };
+        : { text: typeof response.text === 'string' ? response.text.slice(0, 300) : '',
+            ...(Array.isArray(response.ink) ? { ink: response.ink } : {}) };
     }
     if (Object.keys(state).length) saveNote.textContent = 'Đã mở lại bản nháp trên trình duyệt này.';
   } catch {
@@ -178,23 +92,16 @@ function start() {
   const info = field => el('small', { class: 'field-feedback', 'data-feedback': field.id, hidden: '' });
 
   function textField(field, inline = false) {
-    const answer = state[field.id] ?? { text: '', ink: [] };
     const attrs = { id: field.id, lang: 'ja', maxlength: inline ? '30' : '300',
       autocomplete: 'off', spellcheck: 'false', 'aria-label': field.prompt };
     const input = inline
       ? el('input', { ...attrs, type: 'text', class: field.type === 'particle' ? 'particle-input' : 'phrase-input' })
       : el('textarea', { ...attrs, rows: '2' });
-    input.value = answer.text;
+    input.value = state[field.id]?.text ?? '';
     input.addEventListener('input', () => update(field.id, { ...state[field.id], text: input.value }));
     const tag = el('label', { class: 'type-label', for: field.id }, inline ? field.prompt : typeLabels[field.type]);
-    const box = el(inline ? 'span' : 'div', { class: inline ? 'inline-field' : 'text-field', 'data-type': field.type },
+    return el(inline ? 'span' : 'div', { class: inline ? 'inline-field' : 'text-field', 'data-type': field.type },
       tag, input, info(field));
-    if (!inline) {
-      const pad = handwriting(answer.ink ?? [], ink => update(field.id, { ...state[field.id], ink }), field.prompt);
-      if (answer.ink?.length) pad.open = true;
-      box.append(pad);
-    }
-    return box;
   }
 
   function choiceField(field, choices) {
@@ -234,7 +141,7 @@ function start() {
   }
 
   function renderResults(focus) {
-    const totals = { correct: 0, retry: 0, review: 0, handwritten: 0, empty: 0 };
+    const totals = { correct: 0, retry: 0, review: 0, empty: 0 };
     for (const field of fields) totals[grade(field, state[field.id])]++;
     for (const node of worksheet.querySelectorAll('[data-feedback]')) {
       const outcome = grade(fieldById[node.dataset.feedback], state[node.dataset.feedback]);
@@ -242,12 +149,11 @@ function start() {
       node.hidden = false;
       node.textContent = feedback[outcome];
     }
-    const needsReview = totals.review + totals.handwritten;
     const title = el('h2', { id: 'result-title', tabindex: '-1' }, 'Kết quả tự kiểm tra');
-    const stats = { 'Đúng theo đáp án': totals.correct, 'Cần sửa': totals.retry, 'Cần đối chiếu': needsReview, 'Chưa làm': totals.empty };
+    const stats = { 'Đúng theo đáp án': totals.correct, 'Cần sửa': totals.retry, 'Cần đối chiếu': totals.review, 'Chưa làm': totals.empty };
     results.replaceChildren(title, el('dl', { class: 'result-grid' }, ...Object.entries(stats).map(([label, value]) =>
       el('div', {}, el('dt', {}, label), el('dd', {}, String(value))))),
-    el('p', {}, 'Bản nháp được lưu trên thiết bị này. Câu viết tay và câu diễn đạt khác cần xem lại.'),
+    el('p', {}, 'Bản nháp được lưu trên thiết bị này. Câu có cách diễn đạt khác đáp án mẫu có thể cần đối chiếu.'),
     el('div', { class: 'review-links' }, ...sections.flatMap((section, index) => {
       const outstanding = itemList(section).filter(field => grade(field, state[field.id]) !== 'correct').length;
       if (!outstanding) return [];

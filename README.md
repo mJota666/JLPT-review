@@ -21,11 +21,11 @@ Bài Thể bị động tham khảo [Riki Nihongo](https://riki.edu.vn/goc-chia-
 Bản thử bài 5 mở ở `/homework/`. Nội dung và đáp án nằm trong `dist/homework/irodori-05.js`. Mỗi ô có `id` và một tag ổn định dùng để chọn giao diện và cách chấm.
 
 - `particle` và `phrase` dùng ô điền trong hội thoại.
-- `sentence` dùng ô gõ câu và bảng viết tay.
+- `sentence` dùng ô nhập câu tiếng Nhật.
 - `multi-select` chấm theo tập lựa chọn, không phụ thuộc thứ tự.
 - `table-response` kèm bảng làm dữ kiện. Với `review: true`, câu chưa khớp đáp án mẫu được đánh dấu cần đối chiếu.
 
-Chạy `node tests/homework.test.mjs` để kiểm tra dữ liệu và cách chấm. Bản thử lưu trên trình duyệt. Chữ viết tay cần nhập lại dưới dạng văn bản để chấm tự động.
+Chạy `node tests/homework.test.mjs` để kiểm tra dữ liệu và cách chấm. Bản thử chấm đáp án văn bản và lựa chọn, rồi lưu bản nháp trên trình duyệt.
 
 ## Thêm bài Kanji
 

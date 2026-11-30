@@ -187,7 +187,7 @@
 .field-feedback:not([hidden]) { display: block; font-size: .875rem; margin: .28rem 0; font-weight: 700; }
 .field-feedback[data-result="correct"] { color: #245b39; }
 .field-feedback[data-result="retry"] { color: var(--work-rust); }
-.field-feedback:is([data-result="review"], [data-result="handwritten"], [data-result="empty"]) { color: #67532d; }
+.field-feedback:is([data-result="review"], [data-result="empty"]) { color: #67532d; }
 .option-field { margin: 0; padding: 0; border: 0; min-width: 0; }
 .option-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .45rem; }
 .option-grid label {
@@ -213,31 +213,6 @@
 .meal-table div { border: 1px solid var(--work-border); border-radius: .3rem; overflow: hidden; }
 .meal-table dt { padding: .2rem .42rem; background: var(--work-lime); font-size: .875rem; font-weight: 750; }
 .meal-table dd { margin: 0; min-height: 2.45rem; padding: .4rem; overflow-wrap: anywhere; }
-.handwriting { margin-top: .35rem; }
-.handwriting summary {
-  width: fit-content;
-  min-height: 2.75rem;
-  padding: .48rem .1rem;
-  color: var(--work-green);
-  font-weight: 700;
-  cursor: pointer;
-}
-.handwriting .ink-help { margin: 0 0 .5rem; font-size: .94rem; }
-.ink-board {
-  display: block;
-  width: 100%;
-  aspect-ratio: 18 / 5;
-  border: 1px solid #8a9d82;
-  border-radius: .3rem;
-  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 9 - 1px), #d0d9c6 calc(100% / 9 - 1px) calc(100% / 9)),
-    linear-gradient(0deg, transparent calc(50% - 1px), #d0d9c6 50%, transparent calc(50% + 1px)), #fff;
-  touch-action: none;
-  user-select: none;
-  cursor: crosshair;
-}
-.ink-board path { fill: none; stroke: #283b32; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; }
-.ink-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; margin-top: .5rem; }
-.ink-status { font-size: .875rem; }
 
 .work-controls, #results { grid-column: 2; }
 .work-controls { display: flex; flex-wrap: wrap; gap: .55rem; justify-content: flex-end; }
@@ -264,7 +239,6 @@
   .homework-side label { position: absolute; clip-path: inset(50%); }
   .homework-count { margin-top: .45rem; }
   .work-controls button { flex: 1 1 auto; }
-  .ink-board { aspect-ratio: auto; min-height: 7rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html:has(.homework) { scroll-behavior: auto; }
