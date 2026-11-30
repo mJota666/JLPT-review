@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Bài tập ngữ pháp Irodori Nhập môn, bài 5.">
+  <title>Bài 5 · Bài tập Irodori</title>
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="./homework.css">
+  <script type="module" src="./homework.js"></script>
+</head>
+<body class="homework">
+  <header class="homework-header">
+    <a href="../#bai-tap">Về thư viện</a>
+    <span>Irodori · Nhập môn</span>
+  </header>
+  <main class="homework-main">
+    <section class="homework-intro" aria-labelledby="homework-title">
+      <p class="homework-kicker">Bài tập ngữ pháp · Bài 5</p>
+      <h1 id="homework-title" lang="ja">うどんが好きです</h1>
+      <p>Điền hội thoại, chọn món và kể về bữa sáng bằng tiếng Nhật.</p>
+      <p class="save-status" id="save-status" role="status">Bản nháp lưu trên trình duyệt này.</p>
+    </section>
+    <div class="homework-layout">
+      <aside class="homework-side">
+        <label for="section-select">Chọn phần bài tập</label>
+        <select id="section-select"></select>
+        <nav id="sections-nav" aria-label="Các phần bài tập"></nav>
+        <p class="homework-count" id="homework-count"></p>
+        <progress id="homework-progress" aria-label="Tiến độ làm bài"></progress>
+      </aside>
+      <div id="worksheet" aria-live="off">
+        <noscript><p>Bật JavaScript để làm bài tập.</p></noscript>
+      </div>
+      <nav class="work-controls" aria-label="Điều khiển bài tập">
+        <button id="previous" type="button">Phần trước</button>
+        <button id="check" type="button">Kiểm tra bài</button>
+        <button id="next" class="work-primary" type="button">Phần tiếp</button>
+      </nav>
+      <section id="results" class="homework-card" aria-labelledby="result-title" hidden></section>
+    </div>
+  </main>
+  <footer class="homework-footer">Bài luyện tập phỏng theo <a href="https://www.irodori.jpf.go.jp/en/resources.html">Irodori: Japanese for Life in Japan, Grammar Worksheets Starter, bài 5</a> · The Japan Foundation Japanese-Language Institute, Urawa.</footer>
+</body>
+</html>
