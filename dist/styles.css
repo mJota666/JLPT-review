@@ -173,6 +173,22 @@ span.jp { font-size: 1.18em; }
 }
 .flow > div { padding: 1.4rem; border: 1px solid var(--line); background: rgba(255,255,255,.48); }
 
+.practice { margin: 0; padding-inline-start: 1.65rem; width: min(100%, 64rem); }
+.practice li { padding: .55rem 0 .55rem .35rem; border-bottom: 1px solid var(--line); }
+.practice li::marker { font-weight: 700; color: var(--green); }
+.practice p { margin: 0; max-width: none; }
+.slide .practice p.jp { font-size: clamp(1.35rem, 2.2vw, 2.3rem); }
+.grammar-summary { width: min(100%, 72rem); border-collapse: collapse; table-layout: fixed; }
+.grammar-summary th, .grammar-summary td {
+  padding: clamp(.45rem, 1.5vw, 1rem);
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.grammar-summary th:first-child { width: 24%; }
+.grammar-summary thead { background: rgba(255,255,255,.48); }
+.grammar-summary .jp { font-size: clamp(1rem, 1.85vw, 1.7rem); }
+
 .quiz-options { display: grid; gap: .8rem; max-width: 48rem; }
 .quiz-option {
   padding: 1rem 1.2rem;
