@@ -4,6 +4,8 @@ body{background:#f4f6f3;color:#203a38;--green:#116457;--line:#dce5df;--muted:#51
 .library,#logout,.prev,.link,.mobile,.signout{display:inline-flex;align-items:center;gap:8px;font-weight:600}
 .library{color:var(--green);margin-left:auto}
 #identity:not(:empty){border-left:1px solid var(--line);padding-left:28px;font-weight:600}
+body:has(.dashboard) .library{display:none}
+body:has(.dashboard) #identity{margin-left:auto;border:0;padding:0}
 #identity:empty,.mobile{display:none}
 #logout,.prev{color:var(--muted)}
 #logout:hover,.prev:hover,.link,.practice{color:var(--green)}

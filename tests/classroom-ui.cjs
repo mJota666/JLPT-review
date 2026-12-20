@@ -68,7 +68,9 @@ page.setDefaultTimeout(3000);
 
  await start(s);
  assert.equal(await page.locator('.editor').count(),0);
+ assert.equal(await page.locator('.library').isVisible(),false);
  await click('.dashboard-actions .primary');
+ assert.equal(await page.locator('.library').isVisible(),true);
  await click('.answers label:nth-child(2)');
  await click('.controls .primary');await click('.prev');
  assert.equal(await page.locator('.answers input:checked').count(),1);
@@ -120,6 +122,7 @@ for (const size of [320,375,768,920,1360]) {
 }
 await page.goBack();
 await page.waitForSelector('.dashboard');
+assert.equal(await page.locator('.library').isVisible(),false);
 await click('.dashboard-actions .secondary');
 await page.waitForSelector('text=Nhận xét riêng');
 await start({...r,state,marks:{}});
