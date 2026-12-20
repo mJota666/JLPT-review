@@ -1,0 +1,71 @@
+"""Build the pilot stack locally. Contains no credentials or student data."""
+import json
+from pathlib import Path
+
+here = Path(__file__).parent
+stack = json.loads((here / 'classroom.json').read_text())
+resources = stack['Resources']
+site = 'https://mjota666.github.io'
+page = site + '/JLPT-review/classroom.html'
+
+
+def ref(name):
+    return {'Ref': name}
+
+
+def sub(value):
+    return {'Fn::Sub': value}
+
+
+def add(name, kind, **properties):
+    resources[name] = {'Type': 'AWS::' + kind, 'Properties': properties}
+
+
+add('Pool', 'Cognito::UserPool', UserPoolTier='LITE',
+    AdminCreateUserConfig={'AllowAdminCreateUserOnly': True},
+    UsernameConfiguration={'CaseSensitive': False},
+    AccountRecoverySetting={'RecoveryMechanisms': [{'Name': 'admin_only', 'Priority': 1}]},
+    Policies={'PasswordPolicy': dict(MinimumLength=12, RequireLowercase=True, RequireUppercase=True,
+                                     RequireNumbers=True, RequireSymbols=True, TemporaryPasswordValidityDays=7)})
+resources['Pool'].update(DeletionPolicy='Retain', UpdateReplacePolicy='Retain')
+add('Login', 'Cognito::UserPoolDomain', UserPoolId=ref('Pool'), ManagedLoginVersion=1,
+    Domain=sub('jlpt-${AWS::StackName}-${AWS::AccountId}'))
+add('Client', 'Cognito::UserPoolClient', UserPoolId=ref('Pool'), GenerateSecret=False,
+    AllowedOAuthFlowsUserPoolClient=True, AllowedOAuthFlows=['code'], AllowedOAuthScopes=['openid'],
+    SupportedIdentityProviders=['COGNITO'], ExplicitAuthFlows=['ALLOW_REFRESH_TOKEN_AUTH'],
+    CallbackURLs=[page], LogoutURLs=[page], PreventUserExistenceErrors='ENABLED',
+    EnableTokenRevocation=True, AccessTokenValidity=1, IdTokenValidity=1, RefreshTokenValidity=1,
+    TokenValidityUnits=dict(AccessToken='hours', IdToken='hours', RefreshToken='days'))
+add('Logs', 'Logs::LogGroup', LogGroupName=sub('/aws/lambda/${AWS::StackName}-api'), RetentionInDays=7)
+add('Role', 'IAM::Role', AssumeRolePolicyDocument={'Version':'2012-10-17', 'Statement': [
+    dict(Effect='Allow', Principal={'Service':'lambda.amazonaws.com'}, Action='sts:AssumeRole')]},
+    Policies=[dict(PolicyName='ClassroomData', PolicyDocument={'Version':'2012-10-17', 'Statement': [
+        dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem',
+                                     'dynamodb:UpdateItem','dynamodb:ConditionCheckItem'],
+             Resource=sub('${Classroom.Arn}')),
+        dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${Logs.Arn}'))]})])
+add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
+    Role=sub('${Role.Arn}'), Runtime='python3.13', Handler='index.handler', MemorySize=256, Timeout=15,
+    Environment={'Variables':{'TABLE':ref('Classroom')}},
+    Code={'ZipFile':(here / 'api.py').read_text(encoding='utf8')})
+add('Api', 'ApiGatewayV2::Api', ProtocolType='HTTP', Name=ref('AWS::StackName'),
+    CorsConfiguration=dict(AllowOrigins=[site], AllowHeaders=['authorization','content-type'],
+                           AllowMethods=['GET','POST'], MaxAge=300))
+add('Jwt', 'ApiGatewayV2::Authorizer', ApiId=ref('Api'), Name='Login', AuthorizerType='JWT',
+    IdentitySource=['$request.header.Authorization'],
+    JwtConfiguration=dict(Audience=[ref('Client')], Issuer=sub('https://cognito-idp.${AWS::Region}.amazonaws.com/${Pool}')))
+add('Integration', 'ApiGatewayV2::Integration', ApiId=ref('Api'), IntegrationType='AWS_PROXY',
+    IntegrationUri=sub('${Function.Arn}'), PayloadFormatVersion='2.0', IntegrationMethod='POST')
+add('Invoke', 'Lambda::Permission', FunctionName=ref('Function'), Action='lambda:InvokeFunction',
+    Principal='apigateway.amazonaws.com',
+    SourceArn=sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))
+add('Routes', 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey='ANY /{proxy+}',
+    Target=sub('integrations/${Integration}'), AuthorizationType='JWT',
+    AuthorizationScopes=['openid'], AuthorizerId=ref('Jwt'))
+add('Stage', 'ApiGatewayV2::Stage', ApiId=ref('Api'), StageName='$default', AutoDeploy=True,
+    DefaultRouteSettings=dict(ThrottlingBurstLimit=20,ThrottlingRateLimit=10))
+resources['Stage']['DependsOn'] = ['Routes','Invoke']
+for k,v in dict(PoolId=ref('Pool'), ClientId=ref('Client'), ApiUrl=sub('${Api.ApiEndpoint}'),
+                LoginUrl=sub('https://${Login}.auth.${AWS::Region}.amazoncognito.com')).items():
+    stack['Outputs'][k] = {'Value':v}
+print(json.dumps(stack))

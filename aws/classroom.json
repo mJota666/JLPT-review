@@ -1,0 +1,46 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Private JLPT classroom data. Use one stack per environment.",
+  "Parameters": {
+    "BillingMode": {
+      "Type": "String",
+      "AllowedValues": ["PROVISIONED", "PAY_PER_REQUEST"],
+      "Default": "PROVISIONED",
+      "Description": "Provisioned assumes 25 read and 25 write units are available. On-demand requests are billed."
+    }
+  },
+  "Conditions": {
+    "Provisioned": { "Fn::Equals": [{ "Ref": "BillingMode" }, "PROVISIONED"] }
+  },
+  "Resources": {
+    "Classroom": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Retain",
+      "UpdateReplacePolicy": "Retain",
+      "Properties": {
+        "TableClass": "STANDARD",
+        "DeletionProtectionEnabled": true,
+        "BillingMode": { "Ref": "BillingMode" },
+        "ProvisionedThroughput": {
+          "Fn::If": [
+            "Provisioned",
+            { "ReadCapacityUnits": 25, "WriteCapacityUnits": 25 },
+            { "Ref": "AWS::NoValue" }
+          ]
+        },
+        "AttributeDefinitions": [
+          { "AttributeName": "PK", "AttributeType": "S" },
+          { "AttributeName": "SK", "AttributeType": "S" }
+        ],
+        "KeySchema": [
+          { "AttributeName": "PK", "KeyType": "HASH" },
+          { "AttributeName": "SK", "KeyType": "RANGE" }
+        ]
+      }
+    }
+  },
+  "Outputs": {
+    "TableName": { "Value": { "Ref": "Classroom" } },
+    "TableArn": { "Value": { "Fn::GetAtt": ["Classroom", "Arn"] } }
+  }
+}

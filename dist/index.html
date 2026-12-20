@@ -23,6 +23,7 @@
   <nav>
     <a href="#bai-hoc" aria-current="page">Thư viện</a>
     <a href="#bai-tap">Luyện tập</a>
+    <a href="./classroom.html">Lớp học</a>
     <a href="#saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg>Đã lưu</a>
   </nav>
   <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#search"/></svg><input type="search" aria-label="Tìm bài học" placeholder="Tìm bài học…"></label>
@@ -108,7 +109,7 @@ function filter(kind) {
   filters.hidden = saved;
   for (const b of filters.children) b.setAttribute('aria-pressed', b.value === kind);
   document.querySelectorAll('nav a').forEach((a,i) => {
-    if (i === (saved ? 2 : kind === 'practice' ? 1 : 0)) a.setAttribute('aria-current','page');
+    if (i === (saved ? 3 : kind === 'practice' ? 1 : 0)) a.setAttribute('aria-current','page');
     else a.removeAttribute('aria-current');
   });
   for (const card of cards) {
@@ -136,7 +137,7 @@ function navigate() {
   filter(({'#bai-tap':'practice','#saved':'saved','#kanji':'kanji'})[location.hash] || 'all');
 }
 for (const b of filters.children) b.onclick = () => filter(b.value);
-for (const link of document.querySelectorAll('nav a')) link.onclick = () => {
+for (const link of document.querySelectorAll('nav a[href^="#"]')) link.onclick = () => {
   if (link.hash === location.hash) navigate();
 };
 query.oninput = () => filter(group);

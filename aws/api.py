@@ -1,0 +1,205 @@
+"""HTTP API Lambda. Identity comes exclusively from the API Gateway JWT authorizer."""
+import json
+import os
+import re
+import unicodedata
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import boto3
+from boto3.dynamodb.types import TypeSerializer, TypeDeserializer
+
+db = boto3.client('dynamodb')
+table = os.environ['TABLE']
+encode = TypeSerializer().serialize
+decode = TypeDeserializer().deserialize
+# ponytail: one course assignment for the pilot. Resolve these IDs from validated class routes for more.
+roster = 'CLASS#n3'
+assignment = 'ASSIGN#01'
+work = roster + '#' + assignment
+
+
+class Invalid(Exception):
+    pass
+
+
+def require(ok, status=400):
+    if not ok:
+        raise Invalid(status)
+
+
+def fields(**values):
+    return {k: encode(v) for k,v in values.items()}
+
+
+def read(pk, sk):
+    item = db.get_item(TableName=table, Key=fields(PK=pk,SK=sk), ConsistentRead=True).get('Item', {})
+    return {k:decode(v) for k,v in item.items()}
+
+
+def listing(pk, prefix):
+    page = {}
+    while True:
+        rows = db.query(TableName=table, ConsistentRead=True,
+                        KeyConditionExpression='PK = :pk AND begins_with(SK, :p)',
+                        ExpressionAttributeValues={':pk':encode(pk), ':p':encode(prefix)}, **page)
+        for item in rows['Items']:
+            yield {k:decode(v) for k,v in item.items()}
+        if not rows.get('LastEvaluatedKey'):
+            return
+        page = {'ExclusiveStartKey':rows['LastEvaluatedKey']}
+
+
+def guard(pk, sk, condition, values):
+    return {'ConditionCheck':dict(TableName=table, Key=fields(PK=pk,SK=sk),
+                                  ConditionExpression=condition, ExpressionAttributeValues=values)}
+
+
+def put(sk, **attributes):
+    return {'Put':dict(TableName=table, Item=fields(PK=work, SK=sk, **attributes),
+                       ConditionExpression='attribute_not_exists(PK)')}
+
+
+def normalize(value):
+    return re.sub(r'[\s、。,.]', '', unicodedata.normalize('NFKC',value))
+
+
+def grade(questions, rules, answers):
+    require(isinstance(answers,dict) and set(answers) == set(rules))
+    scores = {}
+    for q in questions:
+        i, kind = q['id'], q['type']
+        value = answers[i]
+        if kind == 'choice':
+            require(isinstance(value,str) and value in q['choices'])
+        elif kind == 'order':
+            require(isinstance(value,list) and all(isinstance(v,str) for v in value)
+                    and sorted(value) == sorted(q['parts']))
+        elif kind in ('fill','write'):
+            require(isinstance(value,str) and len(value) <= (60 if kind == 'fill' else 300) and normalize(value))
+            if kind == 'write':
+                continue
+            value = normalize(value)
+        else:
+            raise Invalid(400)
+        scores[i] = int(value in rules[i]['accepted'])
+    return scores
+
+
+def unique(pairs):
+    require(len(dict(pairs)) == len(pairs))
+    return dict(pairs)
+
+
+def route(event):
+    ctx = event['requestContext']
+    claims = ctx['authorizer']['jwt']['claims']
+    require(claims.get('token_use') == 'access',403)
+    uid = claims['sub']
+    user = read(roster,'MEMBER#'+uid)
+    role = user.get('classRole')
+    require(role in ('teacher','student'),403)
+    teacher = role == 'teacher'
+    auth = guard(roster,'MEMBER#'+uid,'classRole = :r',{':r':encode(role)})
+    path, method = event['rawPath'],ctx['http']['method']
+    info = {'role':role,'name':user['displayName'],'uid':uid}
+    if teacher and (method,path) == ('GET','/class'):
+        states = {row['SK'][6:]:row for row in listing(work,'STATE#')}
+        info['students'] = [dict(uid=row['SK'][7:], name=row['displayName'],
+                                 state=states.get(row['SK'][7:])) for row in listing(roster,'MEMBER#')
+                            if row['classRole']=='student']
+        return info
+
+    if teacher:
+        match = re.fullmatch('/review/([a-zA-Z0-9-]{1,64})',path)
+        require(match and method in ('GET','POST'),404)
+        target = match[1]
+        student = read(roster,'MEMBER#'+target)
+        require(student.get('classRole')=='student',404)
+        info['name'] = student['displayName']
+    else:
+        require((method,path) in [('GET','/class'),('POST','/submit')],403)
+        target = uid
+
+    task = read(roster,assignment)
+    version = task['quizVersion']
+    stateKey, workKey, reviewKey = 'STATE#'+target,'WORK#'+target,'REVIEW#'+target
+    state = read(work,stateKey)
+    require(not teacher or state,404)
+    require(teacher or state or task['phase']=='OPEN',403)
+    saved = read(work,workKey) if state else {}
+    require(not saved or saved['quizVersion']==version,409)
+    questions = read('QUIZ#n3',version+'#PROMPTS')['questions']
+    info.update(questions=questions, version=version)
+    if not teacher and method=='GET' and not state:
+        return info
+    rules = read('QUIZ#n3',version+'#KEY')['rules']
+    now = datetime.now(timezone.utc).isoformat()
+    if method=='POST':
+        raw = event.get('body') or ''
+        require(not event.get('isBase64Encoded') and len(raw)<=32000)
+        body = json.loads(raw,object_pairs_hook=unique)
+        require(isinstance(body,dict))
+        if not teacher:
+            require(set(body)=={'answers','requestId','version'} and body['version']==version)
+            token = body['requestId']
+            require(isinstance(token,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',token))
+            if state:
+                require(saved['requestId']==token and saved['answers']==body['answers'],409)
+            else:
+                scores = grade(questions,rules,body['answers'])
+                saved = dict(quizVersion=version,answers=body['answers'],autoScores=scores,submittedAt=now,requestId=token)
+                state = dict(phase='PENDING',autoEarned=sum(scores.values()),autoMax=len(scores),
+                             manualMax=len(rules)-len(scores),submittedAt=now)
+                taskGuard = guard(roster,assignment,'phase = :s AND quizVersion = :v AND (attribute_not_exists(dueAt) OR dueAt >= :now)',
+                                  {':s':encode('OPEN'),':v':encode(version),':now':encode(now)})
+                db.transact_write_items(TransactItems=[auth,taskGuard,put(workKey,**saved),put(stateKey,**state)])
+        else:
+            require(set(body)=={'marks','revision','release'} and type(body['release']) is bool)
+            marks, rev = body['marks'],body['revision']
+            require(type(rev) is int and 0<=rev<100000 and isinstance(marks,dict))
+            manual = {q['id'] for q in questions if q['type']=='write'}
+            require(set(marks)<=manual and (not body['release'] or set(marks)==manual))
+            for mark in marks.values():
+                require(isinstance(mark,dict) and set(mark)=={'points','feedback'})
+                require(type(mark['points']) is int and mark['points'] in (0,1))
+                require(isinstance(mark['feedback'],str) and len(mark['feedback'])<=500)
+            review = put(reviewKey,revision=rev+1,reviewer=uid,marks=marks,updatedAt=now)
+            if rev:
+                review['Put'].update(ConditionExpression='revision = :r',ExpressionAttributeValues={':r':encode(rev)})
+            pending = {':p':encode('PENDING')}
+            action = guard(work,stateKey,'phase = :p',pending)
+            if body['release']:
+                total = sum(m['points'] for m in marks.values())
+                action = {'Update':dict(TableName=table,Key=fields(PK=work,SK=stateKey),
+                    ConditionExpression='phase = :p',
+                    UpdateExpression='SET phase = :done, manualEarned = :m, totalEarned = autoEarned + :m, releasedBy = :u, releasedAt = :t',
+                    ExpressionAttributeValues={**pending,':done':encode('RELEASED'),':m':encode(total),':u':encode(uid),':t':encode(now)})}
+            db.transact_write_items(TransactItems=[auth,review,action])
+            state = read(work,stateKey)
+
+    info.update(state={k:v for k,v in state.items() if k not in ('PK','SK','releasedBy')},
+                answers=saved['answers'],scores=saved['autoScores'])
+    released = state['phase']=='RELEASED'
+    info['solutions'] = {i:{'answer':rule['answer'],'why':rule['why']} for i,rule in rules.items()
+                         if teacher or released or i in saved['autoScores']}
+    if teacher or released:
+        review = read(work,reviewKey)
+        info['marks'] = review.get('marks',{})
+        if teacher:
+            info['revision'] = review.get('revision',0)
+    return info
+
+
+def handler(event,context):
+    try:
+        data = route(event)
+        status = 200
+    except Invalid as e:
+        status,data = e.args[0],{}
+    except (json.JSONDecodeError,UnicodeError,RecursionError):
+        status,data = 400,{}
+    except db.exceptions.TransactionCanceledException:
+        status,data = 409,{}
+    return {'statusCode':status,'headers':{'content-type':'application/json','cache-control':'no-store'},
+            'body':json.dumps(data,default=lambda v:int(v) if isinstance(v,Decimal) else str(v),ensure_ascii=False)}
