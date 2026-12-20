@@ -3,78 +3,151 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Ôn Kanji và ngữ pháp tiếng Nhật JLPT qua bài học tương tác.">
   <title>JLPT Review · Thư viện bài học</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./library.css">
   <script>
-    if (/^#\d+(?:\.\d+)?$/.test(location.hash)) {
-      location.replace('./lessons/passive.html' + location.hash);
-    }
+    if (/^#\d+(?:\.\d+)?$/.test(location.hash)) location.replace('./lessons/passive.html' + location.hash);
   </script>
 </head>
-<body class="library">
-  <header class="library-header">
-    <a class="brand" href="./"><span lang="ja" aria-hidden="true">日</span> JLPT Review</a>
-    <a href="#bai-hoc">Bài học</a>
-  </header>
-  <main class="library-main">
-    <section class="library-intro" aria-labelledby="library-title">
-      <div>
-        <h1 id="library-title">Ôn tiếng Nhật<br>cùng JLPT<span>.</span></h1>
-        <p>Học Kanji, luyện đọc, ôn ngữ pháp và làm bài tập theo nhịp của bạn.</p>
-        <a class="primary-link" href="#bai-hoc">Xem bài học</a>
+<body>
+<svg hidden xmlns="http://www.w3.org/2000/svg" width="0" height="0" aria-hidden="true"><defs>
+  <path id="mark" d="M6 4Q6 3 7 3H17Q18 3 18 4V21L12 17 6 21Z"/>
+  <path id="arrow" d="M4 12H20M14 6L20 12 14 18"/>
+  <path id="slides" d="M3 4H21V16H3ZM12 16V20M8 20H16"/>
+  <path id="book" d="M12 6Q8 3 2 4V19Q9 18 12 21Q16 18 22 19V4Q16 3 12 6V21"/>
+  <path id="pen" d="M4 16L16 4Q18 2 20 4T20 8L8 20 3 21ZM14 6L18 10"/>
+  <g id="search"><circle cx="10" cy="10" r="7"/><path d="M15 15L21 21"/></g>
+</defs></svg>
+<header><div class="shell top">
+  <a class="brand" href="./index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><circle cx="22" cy="13" r="11" fill="#e45c42"/><path fill="#17594e" stroke="white" stroke-width="2" d="M1 12q12 0 21 8 8-8 21-8v20q-11 0-21 6-8-6-21-6z"/><path stroke="white" stroke-width="2" d="M22 20v18"/></svg>JLPT Review</a>
+  <nav>
+    <a href="#bai-hoc" aria-current="page">Thư viện</a>
+    <a href="#bai-tap">Luyện tập</a>
+    <a href="#saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg>Đã lưu</a>
+  </nav>
+  <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#search"/></svg><input type="search" aria-label="Tìm bài học" placeholder="Tìm bài học…"></label>
+</div></header>
+<main class="shell">
+  <section class="hero">
+    <div class="kicker">Bài luyện tập nổi bật</div>
+    <h1>Ôn ngữ pháp N3</h1>
+    <p>Bài 1 &amp; 2　·　40 câu hỏi　·　4 dạng bài</p>
+    <a class="primary" href="./n3.html"><span id="resume">Bắt đầu luyện tập</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></a>
+  </section>
+  <section id="bai-hoc">
+    <div class="categories">
+      <h2>Thư viện bài học</h2>
+      <div class="filters" role="group" aria-label="Lọc bài học">
+        <button value="all" aria-pressed="true">Tất cả</button>
+        <button value="grammar">Ngữ pháp</button>
+        <button value="kanji">Kanji</button>
+        <button value="practice">Bài tập</button>
       </div>
-      <div class="study-sheet" aria-hidden="true">
-        <span lang="ja">文法</span>
-        <span lang="ja">ぶんぽう</span>
-      </div>
-    </section>
-
-    <section id="bai-hoc" class="library-lessons" aria-labelledby="list-title">
-      <div class="library-section-title">
-        <h2 id="list-title">Ngữ pháp</h2>
-        <span>JLPT N4</span>
-      </div>
-      <div class="lesson-list">
-        <a class="lesson-link" href="./lessons/passive.html">
-          <span class="lesson-kanji" lang="ja">受身</span>
-          <span class="lesson-copy"><strong>Thể bị động</strong><span>Cách chia theo nhóm và các mẫu câu diễn tả người hoặc vật chịu tác động.</span></span>
-          <span class="lesson-length">10 slide</span>
+    </div>
+    <div class="cards">
+      <article data-kind="grammar" class="waves">
+        <a href="./lessons/passive.html">
+          <div class="cover" lang="ja">受身</div>
+          <div class="meta"><strong>N4</strong>Ngữ pháp</div>
+          <h3>Thể bị động</h3>
+          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#slides"/></svg>10 slide<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
         </a>
-        <a class="lesson-link" href="./lessons/potential.html">
-          <span class="lesson-kanji" lang="ja">可能形</span>
-          <span class="lesson-copy"><strong>Thể khả năng</strong><span>Cách nói một việc có thể làm được và phân biệt hai cách dùng られる.</span></span>
-          <span class="lesson-length">5 slide</span>
+        <button aria-label="Lưu bài Thể bị động" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
+      </article>
+      <article data-kind="grammar" class="bamboo">
+        <a href="./lessons/potential.html">
+          <div class="cover" lang="ja">可能形</div>
+          <div class="meta"><strong>N4</strong>Ngữ pháp</div>
+          <h3>Thể khả năng</h3>
+          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#slides"/></svg>5 slide<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
         </a>
-      </div>
-      <p class="library-help">Trong bài học, dùng nút Tiếp, phím mũi tên hoặc vuốt ngang để hiện từng ý.</p>
-    </section>
-    <section id="bai-tap" class="library-lessons" aria-labelledby="homework-title">
-      <div class="library-section-title">
-        <h2 id="homework-title">Bài tập</h2>
-        <span>Irodori · Nhập môn</span>
-      </div>
-      <div class="lesson-list">
-        <a class="lesson-link" href="./homework/">
-          <span class="lesson-kanji" lang="ja">第5課</span>
-          <span class="lesson-copy"><strong>Bài 5 · Tôi thích udon</strong><span>Điền hội thoại, chọn món ăn và luyện viết câu tiếng Nhật.</span></span>
-          <span class="lesson-length">6 phần</span>
+        <button aria-label="Lưu bài Thể khả năng" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
+      </article>
+      <article data-kind="kanji" class="flowers">
+        <a href="./lessons/kanji.html?lesson=06a">
+          <div class="cover" lang="ja">大小</div>
+          <div class="meta"><strong>N5</strong>Kanji</div>
+          <h3>Kanji bài 6A</h3>
+          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg>8 chữ<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
         </a>
-      </div>
-    </section>
-    <section id="kanji" class="library-lessons" aria-labelledby="kanji-title">
-      <div class="library-section-title">
-        <h2 id="kanji-title">Kanji</h2>
-        <span>JLPT N5</span>
-      </div>
-      <div class="lesson-list">
-        <a class="lesson-link" href="./lessons/kanji.html?lesson=06a">
-          <span class="lesson-kanji" lang="ja">大・小</span>
-          <span class="lesson-copy"><strong>Kanji bài 6A</strong><span>Học 8 chữ, ôn thẻ từ và luyện đọc câu tiếng Nhật.</span></span>
-          <span class="lesson-length">8 chữ</span>
+        <button aria-label="Lưu bài Kanji bài 6A" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
+      </article>
+      <article data-kind="practice" class="udon">
+        <a href="./homework/index.html">
+          <div class="cover" lang="ja">第5課</div>
+          <div class="meta"><strong>A1</strong>Irodori</div>
+          <h3>Tôi thích udon</h3>
+          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pen"/></svg>6 phần<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
         </a>
-      </div>
-    </section>
-  </main>
+        <button aria-label="Lưu bài Tôi thích udon" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
+      </article>
+      <article data-kind="practice" class="fuji">
+        <a href="./n3.html">
+          <div class="cover" lang="ja">文法</div>
+          <div class="meta"><strong>N3</strong>Luyện tập</div>
+          <h3>Ngữ pháp bài 1 &amp; 2</h3>
+          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pen"/></svg>40 câu<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
+        </a>
+        <button aria-label="Lưu bài Ngữ pháp bài 1 &amp; 2" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
+      </article>
+    </div>
+    <p id="notice" role="status"></p>
+  </section>
+</main>
+<script>
+const cards = [...document.querySelectorAll('article')];
+const query = document.querySelector('input');
+const filters = document.querySelector('.filters');
+const notice = document.querySelector('#notice');
+const simplify = s => s.normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replaceAll('đ','d');
+let group;
+function filter(kind) {
+  group = kind;
+  const saved = kind === 'saved';
+  document.querySelector('h2').textContent = saved ? 'Bài học đã lưu' : 'Thư viện bài học';
+  filters.hidden = saved;
+  for (const b of filters.children) b.setAttribute('aria-pressed', b.value === kind);
+  document.querySelectorAll('nav a').forEach((a,i) => {
+    if (i === (saved ? 2 : kind === 'practice' ? 1 : 0)) a.setAttribute('aria-current','page');
+    else a.removeAttribute('aria-current');
+  });
+  for (const card of cards) {
+    const fits = saved ? card.querySelector('button').ariaPressed === 'true' : kind === 'all' || kind === card.dataset.kind;
+    card.hidden = !fits || !simplify(card.textContent).includes(simplify(query.value.trim()));
+  }
+  notice.textContent = cards.some(card => !card.hidden) ? '' : saved && !query.value ? 'Bấm biểu tượng đánh dấu trên bài học để lưu vào đây.' : 'Không tìm thấy bài học phù hợp.';
+}
+for (const card of cards) {
+  const button = card.querySelector('button');
+  const key = 'jlpt:bookmark:' + card.className;
+  try { button.ariaPressed = String(localStorage.getItem(key) === '1'); } catch {}
+  button.onclick = () => {
+    const save = button.ariaPressed !== 'true';
+    try {
+      if (save) localStorage.setItem(key, '1');
+      else localStorage.removeItem(key);
+      button.ariaPressed = String(save);
+      filter(group);
+    } catch { notice.textContent = 'Trình duyệt không cho phép lưu trên thiết bị này.'; }
+  };
+}
+function navigate() {
+  query.value = '';
+  filter(({'#bai-tap':'practice','#saved':'saved','#kanji':'kanji'})[location.hash] || 'all');
+}
+for (const b of filters.children) b.onclick = () => filter(b.value);
+for (const link of document.querySelectorAll('nav a')) link.onclick = () => {
+  if (link.hash === location.hash) navigate();
+};
+query.oninput = () => filter(group);
+window.onhashchange = navigate;
+window.onpageshow = () => {
+  try {
+    const state = JSON.parse(localStorage.getItem('jlpt:n3:v1'));
+    document.querySelector('#resume').textContent = state?.answers?.some(a => a?.length) ? 'Tiếp tục luyện tập' : 'Bắt đầu luyện tập';
+  } catch {}
+};
+navigate();
+</script>
 </body>
 </html>

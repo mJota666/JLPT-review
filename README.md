@@ -16,6 +16,12 @@ Dùng nút Tiếp, phím mũi tên, Page Up/Down hoặc vuốt ngang để chuy�
 
 Bài Thể bị động tham khảo [Riki Nihongo](https://riki.edu.vn/goc-chia-se/chia-the-bi-dong-tieng-nhat/).
 
+## Tự học N3
+
+Mở [Bài 1 và 2](https://mjota666.github.io/JLPT-review/n3.html). Dữ liệu trong `dist/n3-data.js` gồm 4 nhóm, mỗi nhóm 10 câu. `choice` chọn một đáp án, `fill` nhập tiếng Nhật, `order` ghép các cụm và `write` tự đối chiếu với câu mẫu. Dùng `variants` cho các đáp án tương đương. Chạy `node tests/n3.test.mjs` để kiểm tra dữ liệu.
+
+Đáp án công khai. Trình duyệt lưu tiến độ trên thiết bị và không gửi bài cho giáo viên. Chọn **Xem kết quả** rồi **Làm lại từ đầu** để xóa bài đang lưu.
+
 ## Bài tập Irodori
 
 Bản thử bài 5 mở ở `/homework/`. Nội dung và đáp án nằm trong `dist/homework/irodori-05.js`. Mỗi ô có `id` và một tag ổn định dùng để chọn giao diện và cách chấm.

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ôn ngữ pháp N3 · JLPT Review</title>
+  <link rel="stylesheet" href="./library.css">
+  <link rel="stylesheet" href="./n3.css">
+  <script defer src="./n3-data.js"></script>
+  <script defer src="./n3.js"></script>
+</head>
+<body>
+<header><div class="shell top">
+  <a class="brand" href="./index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><circle cx="22" cy="13" r="11" fill="#e45c42"/><path fill="#17594e" stroke="white" stroke-width="2" d="M1 12q12 0 21 8 8-8 21-8v20q-11 0-21 6-8-6-21-6z"/><path stroke="white" stroke-width="2" d="M22 20v18"/></svg>JLPT Review</a>
+  <a href="./index.html#bai-hoc">Về thư viện</a>
+</div></header>
+<main class="shell">
+  <div class="intro">
+    <div class="kicker">Luyện tập　/　Bài 1 &amp; 2</div>
+    <h1>Ôn ngữ pháp N3</h1>
+    <p id="save" role="status">Bài tự học chỉ lưu trên trình duyệt này.</p>
+  </div>
+  <div class="layout">
+    <aside>
+      <div class="split"><b>Tiến độ</b><span id="count"></span></div>
+      <progress aria-label="Số câu đã kiểm tra" max="40" value="0"></progress>
+      <div id="parts"></div>
+      <div id="numbers" aria-label="Chọn câu"></div>
+      <button id="results" class="secondary">Xem kết quả</button>
+    </aside>
+    <section>
+      <div class="split"><h2 id="title" tabindex="-1"></h2><b id="number"></b></div>
+      <form>
+        <div id="question"></div>
+        <div id="feedback" role="status"></div>
+        <div class="actions">
+          <button type="button" class="secondary" id="prev">Câu trước</button>
+          <button type="submit" class="primary" id="check">Kiểm tra</button>
+          <button type="button" class="secondary" id="next">Câu sau</button>
+        </div>
+      </form>
+      <div id="summary" hidden></div>
+    </section>
+  </div>
+</main>
+</body>
+</html>
