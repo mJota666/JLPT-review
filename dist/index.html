@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>JLPT Review · Thư viện bài học</title>
-  <link rel="stylesheet" href="./library.css">
+  <title>JLPT Review · Chọn lớp học</title>
+  <link rel="stylesheet" href="./library.css?v=classes">
   <script>
     if (/^#\d+(?:\.\d+)?$/.test(location.hash)) location.replace('./lessons/passive.html' + location.hash);
   </script>
@@ -20,29 +20,30 @@
 </defs></svg>
 <header><div class="shell top">
   <a class="brand" href="./index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><circle cx="22" cy="13" r="11" fill="#e45c42"/><path fill="#17594e" stroke="white" stroke-width="2" d="M1 12q12 0 21 8 8-8 21-8v20q-11 0-21 6-8-6-21-6z"/><path stroke="white" stroke-width="2" d="M22 20v18"/></svg>JLPT Review</a>
-  <nav>
-    <a href="#bai-hoc" aria-current="page">Thư viện</a>
-    <a href="#bai-tap">Luyện tập</a>
-    <a href="./classroom.html">Lớp học</a>
-    <a href="#saved"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg>Đã lưu</a>
-  </nav>
-  <label class="search"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#search"/></svg><input type="search" aria-label="Tìm bài học" placeholder="Tìm bài học…"></label>
+  <a id="home-link" class="back-home" href="#lop-hoc" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg>Chọn lớp</a>
+  <label class="search" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#search"/></svg><input type="search" aria-label="Tìm bài học" placeholder="Tìm bài học…"></label>
 </div></header>
 <main class="shell">
-  <section class="hero">
-    <div class="kicker">Bài luyện tập nổi bật</div>
-    <h1>Ôn ngữ pháp N3</h1>
-    <p>Bài 1 &amp; 2　·　40 câu hỏi　·　4 dạng bài</p>
-    <a class="primary" href="./n3.html"><span id="resume">Bắt đầu luyện tập</span><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></a>
+  <section id="lop-hoc" aria-labelledby="picker-title">
+    <h1 id="picker-title">Chọn lớp học</h1>
+    <a class="hero" href="./classroom.html#n3">
+      <div class="kicker">Tiếng Nhật</div>
+      <h2>JLPT N3</h2>
+      <p>Bài tập và nhận xét của giáo viên</p>
+      <span class="primary">Vào lớp<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></span>
+    </a>
+    <a class="shelf" href="#bai-hoc">
+      <span class="book-icon"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg></span>
+      <span><b>Thư viện tự học</b><small>Ngữ pháp, Kanji và Irodori</small></span>
+      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg>
+    </a>
   </section>
-  <section id="bai-hoc">
+  <section id="bai-hoc" aria-labelledby="shelf-title" hidden>
     <div class="categories">
-      <h2>Thư viện bài học</h2>
+      <h1 id="shelf-title">Thư viện tự học</h1>
       <div class="filters" role="group" aria-label="Lọc bài học">
         <button value="all" aria-pressed="true">Tất cả</button>
-        <button value="grammar">Ngữ pháp</button>
-        <button value="kanji">Kanji</button>
-        <button value="practice">Bài tập</button>
+        <button value="saved">Đã lưu</button>
       </div>
     </div>
     <div class="cards">
@@ -82,15 +83,6 @@
         </a>
         <button aria-label="Lưu bài Tôi thích udon" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
       </article>
-      <article data-kind="practice" class="fuji">
-        <a href="./n3.html">
-          <div class="cover" lang="ja">文法</div>
-          <div class="meta"><strong>N3</strong>Luyện tập</div>
-          <h3>Ngữ pháp bài 1 &amp; 2</h3>
-          <div class="count"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#pen"/></svg>40 câu<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow"/></svg></div>
-        </a>
-        <button aria-label="Lưu bài Ngữ pháp bài 1 &amp; 2" aria-pressed="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#mark"/></svg></button>
-      </article>
     </div>
     <p id="notice" role="status"></p>
   </section>
@@ -105,13 +97,7 @@ let group;
 function filter(kind) {
   group = kind;
   const saved = kind === 'saved';
-  document.querySelector('h2').textContent = saved ? 'Bài học đã lưu' : 'Thư viện bài học';
-  filters.hidden = saved;
   for (const b of filters.children) b.setAttribute('aria-pressed', b.value === kind);
-  document.querySelectorAll('nav a').forEach((a,i) => {
-    if (i === (saved ? 3 : kind === 'practice' ? 1 : 0)) a.setAttribute('aria-current','page');
-    else a.removeAttribute('aria-current');
-  });
   for (const card of cards) {
     const fits = saved ? card.querySelector('button').ariaPressed === 'true' : kind === 'all' || kind === card.dataset.kind;
     card.hidden = !fits || !simplify(card.textContent).includes(simplify(query.value.trim()));
@@ -133,21 +119,22 @@ for (const card of cards) {
   };
 }
 function navigate() {
-  query.value = '';
-  filter(({'#bai-tap':'practice','#saved':'saved','#kanji':'kanji'})[location.hash] || 'all');
+  const routes = {'#bai-hoc':'all','#bai-tap':'all','#saved':'saved','#kanji':'all'};
+  const section = routes[location.hash];
+  document.querySelector('#lop-hoc').hidden = !!section;
+  document.querySelector('#bai-hoc').hidden = !section;
+  document.querySelector('#home-link').hidden = !section;
+  document.querySelector('.search').hidden = !section;
+  document.title = section ? 'Thư viện tự học · JLPT Review' : 'Chọn lớp học · JLPT Review';
+  if (section) {
+    query.value = '';
+    filter(section);
+  }
+  window.scrollTo(0,0);
 }
 for (const b of filters.children) b.onclick = () => filter(b.value);
-for (const link of document.querySelectorAll('nav a[href^="#"]')) link.onclick = () => {
-  if (link.hash === location.hash) navigate();
-};
 query.oninput = () => filter(group);
 window.onhashchange = navigate;
-window.onpageshow = () => {
-  try {
-    const state = JSON.parse(localStorage.getItem('jlpt:n3:v1'));
-    document.querySelector('#resume').textContent = state?.answers?.some(a => a?.length) ? 'Tiếp tục luyện tập' : 'Bắt đầu luyện tập';
-  } catch {}
-};
 navigate();
 </script>
 </body>

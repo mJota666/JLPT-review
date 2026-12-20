@@ -8,7 +8,7 @@ const message = document.querySelector('#status');
 const logout = document.querySelector('#logout');
 const prefix = 'jlpt:class:';
 const labels = {choice:'Chọn đáp án đúng',fill:'Điền ngữ pháp',order:'Sắp xếp câu',write:'Đặt câu'};
-let token, dirty=false;
+let token, dirty=false, studentData;
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random = () => base64(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -16,14 +16,14 @@ async function begin() {
   const verifier = random(), state = random();
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
   sessionStorage.setItem(prefix+'login',JSON.stringify({verifier,state}));
-  location.assign(login+'/oauth2/authorize?'+new URLSearchParams({
+  location.replace(login+'/oauth2/authorize?'+new URLSearchParams({
     response_type:'code',client_id:client,redirect_uri:redirect,scope:'openid',state,
     code_challenge_method:'S256',code_challenge:base64(new Uint8Array(digest))
   }));
 }
 
 async function signOut() {
-  if ((dirty || app.querySelector('.editor')) && !await confirmAction('Đăng xuất?', 'Bản nháp trong thẻ này và các thay đổi chưa lưu sẽ mất.', 'Đăng xuất')) return;
+  if ((dirty || (studentData && !studentData.state && sessionStorage.getItem(draftId(studentData)))) && !await confirmAction('Đăng xuất?', 'Bản nháp trong thẻ này và các thay đổi chưa lưu sẽ mất.', 'Đăng xuất')) return;
   dirty=false;
   token = null;
   for (const key of Object.keys(sessionStorage)) if (key.startsWith(prefix)) sessionStorage.removeItem(key);
@@ -121,7 +121,7 @@ function button(text,fn,cls='secondary') {
 async function refresh() {
   const data=await request('/class');
   document.querySelector('#identity').textContent=data.name;
-  show(data);
+  show(data,null,!!history.state?.lesson);
 }
 function outcome(s) {
   if (!s) return 'Chưa nộp';
@@ -269,23 +269,69 @@ function feedback(data,q,edit,update) {
   }
   return area;
 }
-function lesson(data,student) {
+function draftId(data) {
+  return prefix+data.uid+':n3:01:'+data.version;
+}
+function answered(q,value) {
+  return q.parts ? value?.length===Object.keys(q.parts).length : !!value?.replace(/[\s、。,.]/gu,'');
+}
+function dashboard(data) {
+  const {questions,state}=data;
+  const released=state?.phase==='RELEASED';
+  const draft=state ? null : JSON.parse(sessionStorage.getItem(draftId(data))||'null');
+  const done=draft ? questions.filter(q=>answered(q,draft.answers[q.id])).length : 0;
+  const writing=questions.filter(q=>q.type==='write').length;
+  const reload=action('Cập nhật',refresh);
+  reload.prepend(icon('reload'));
+  const head=group('heading',group('',el('div','Lớp học của bạn','eyebrow'),el('h1','JLPT N3')),reload);
+  const status=state?outcome(state):done?'Đang làm':'Chưa làm';
+  const badge=el('span',status,'badge '+(state?.phase||''));
+  const label=state?'Xem kết quả':done?'Làm tiếp':'Bắt đầu làm bài';
+  const link=button(label,()=>openLesson(false),'primary');
+  link.append(icon('right'));
+  const summary=group('assignment',group('spread',el('span','Bài tập · Bài 1 & 2','eyebrow'),badge),
+    el('h2','Ôn ngữ pháp'),el('p',questions.length+' câu hỏi · '+new Set(questions.map(q=>q.type)).size+' dạng bài','description'));
+  if (!state) {
+    const bar=el('progress');
+    bar.max=questions.length;
+    bar.value=done;
+    bar.setAttribute('aria-label','Tiến độ làm bài');
+    summary.append(group('progress-label',el('b',done+'/'+questions.length+' câu đã làm'),bar),
+      el('p',done?'Bản nháp đang lưu trong thẻ này.':'Nộp một lần. Xem ngay điểm '+(questions.length-writing)+' câu đầu. Giáo viên chấm '+writing+' câu viết.','note'));
+  } else {
+    const score=group('result-strip',group('',el('small',released?'Điểm chính thức':'Điểm tự động'),el('strong',points(state))));
+    score.append(group('',el('small','Đặt câu'),el('b',released?state.manualEarned+'/'+state.manualMax:'Chờ giáo viên chấm')));
+    summary.append(score);
+  }
+  const actions=group('dashboard-actions',link);
+  if (released) {
+    const n=questions.findIndex(q=>data.marks?.[q.id]?.feedback?.trim());
+    if (n>=0) actions.prepend(button('Xem nhận xét',()=>openLesson(true),'secondary'));
+  }
+  summary.append(actions);
+  app.append(group('dashboard',head,group('paper task',el('div','','task-art'),summary)));
+  function openLesson(notes) {
+    history.pushState({lesson:true},'','#bai-tap');
+    show(data,null,true,notes);
+  }
+}
+function lesson(data,student,notes) {
   const {questions,state}=data;
   const edit=student&&state.phase==='PENDING';
-  const draftKey=prefix+data.uid+':n3:01:'+data.version;
+  const draftKey=draftId(data);
   const draft=(!state && JSON.parse(sessionStorage.getItem(draftKey)||'null')) || {requestId:crypto.randomUUID(),answers:{}};
   const {answers}=draft;
   const groups=[...new Set(questions.map(q=>q.type))];
   const indices=type=>questions.map((q,i)=>q.type===type?i:-1).filter(i=>i>=0);
   function status(q) {
-    const a=answers[q.id];
-    if (!state) return (q.parts?a?.length===Object.keys(q.parts).length:!!a?.replace(/[\s、。,.]/gu,''))?'done':'todo';
+    if (!state) return answered(q,answers[q.id])?'done':'todo';
     const score=q.type==='write'?data.marks?.[q.id]?.points:data.scores[q.id];
     if (score==null) return 'todo';
     return edit&&q.type==='write'?'done':score?'done':'wrong';
   }
   const first=statusName=>questions.findIndex(q=>status(q)===statusName);
   let current=state ? (student?indices('write')[0]:Math.max(0,first('wrong'))) : draft.current??0;
+  if (notes) current=questions.findIndex(q=>data.marks?.[q.id]?.feedback?.trim());
   if (!Number.isInteger(current)||!questions[current]) current=0;
   if (edit && first('todo')>=0) current=first('todo');
 
@@ -294,6 +340,11 @@ function lesson(data,student) {
   open.prepend(icon('grid'));
   const head=group('heading',group('',el('div','JLPT N3　/　Bài 1 & 2','eyebrow'),
     el('h1',student?data.name:state?'Kết quả của bạn':'Ôn ngữ pháp')),open);
+  if (!student) {
+    const back=button('Về lớp',()=>history.back(),'secondary');
+    back.prepend(icon('left'));
+    head.prepend(back);
+  }
   const sheet=group('paper sheet'),side=el('aside','','paper');
   if (state) sheet.classList.add('graded');
   const tallies=group('tallies');
@@ -331,10 +382,11 @@ function lesson(data,student) {
       await refresh();
     });
     reload.prepend(icon(student?'left':'reload'));
-    head.prepend(reload);
+    if (student) head.prepend(reload);
     const score=el('strong',points(state));
     const pending=state.phase==='PENDING';
     const summary=group('score',score,el('span',pending?'Điểm tự động':'Điểm chính thức'));
+    if (!student && pending) summary.append(reload);
     if (pending) summary.append(el('span',edit?'Đang chấm phần đặt câu':'Chờ giáo viên chấm '+state.manualMax+' câu viết','badge PENDING'));
     else summary.append(el('span','Đặt câu · '+state.manualEarned+'/'+state.manualMax));
     if (first('wrong')>=0) summary.append(button('Xem câu sai',()=>{
@@ -457,7 +509,7 @@ function lesson(data,student) {
       if (!state) {
         const result=await request('/submit',{answers,requestId:draft.requestId,version:data.version});
         sessionStorage.removeItem(draftKey);
-        show(result);
+        show(result,null,true);
       } else {
         const marks=Object.fromEntries(Object.entries(data.marks).filter(([,v])=>v.points!=null));
         const result=await request('/review/'+student,{marks,release,revision:data.revision});
@@ -470,13 +522,22 @@ function lesson(data,student) {
   go(current,false);
 }
 
-function show(data,student) {
+window.addEventListener('popstate',()=>{
+  if (studentData && token) show(studentData,null,!!history.state?.lesson);
+});
+
+function show(data,student,inLesson=false,notes=false) {
   dirty=false;
   desktop.onchange=null;
   menu.querySelector('.overview')?.remove();
   app.replaceChildren();
   if (data.students) roster(data.students);
-  else lesson(data,student);
+  else if (student) lesson(data,student);
+  else {
+    studentData=data;
+    if (inLesson) lesson(data,null,notes);
+    else dashboard(data);
+  }
   window.scrollTo(0,0);
 }
 bind(document.querySelector('#login'),begin);
@@ -497,3 +558,9 @@ if (params.has('code')) {
     await refresh();
   } catch(e) { error(e); } finally {app.removeAttribute('aria-busy');}
 } else if (params.has('error')) message.textContent='Đăng nhập chưa hoàn tất.';
+else if (location.hash==='#n3') {
+  app.setAttribute('aria-busy','true');
+  history.replaceState(null,'',location.pathname);
+  try { await begin(); }
+  catch(e) { app.removeAttribute('aria-busy'); error(e); }
+} else location.replace('./index.html');

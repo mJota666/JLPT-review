@@ -205,3 +205,28 @@ dialog p{margin:18px 0 24px}
  .brand{font-size:17px}.sheet{padding:14px}
  .top{gap:9px}.secondary,.primary{font-size:14px}
 }
+.dashboard{max-width:940px;margin:2vh auto}
+.task{display:grid;grid-template-columns:34% minmax(0,1fr);overflow:hidden}
+.task-art{background:#fff1dc url(fuji.svg) 80% center/cover no-repeat}
+.assignment{padding:clamp(24px,4vw,46px)}
+.assignment h2{margin:14px 0 6px;font-size:clamp(26px,3vw,34px)}
+.description,.result-strip small{color:var(--muted)}
+.dashboard-actions,.result-strip{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.dashboard-actions{margin-top:26px}
+.result-strip,.progress-label{margin-top:24px;border-top:1px solid var(--line);padding-top:22px}
+.result-strip>div{display:grid;gap:3px;flex:1}
+.result-strip>div+div{border-left:1px solid var(--line);padding-left:24px}
+.result-strip small{font-size:15px}
+.result-strip strong{font-size:28px;color:var(--green)}
+.progress-label progress{margin-bottom:10px}
+@media(max-width:680px){
+ .task{display:block}
+ .task-art{height:130px;background-position:79% 47%}
+ .dashboard-actions>*{width:100%}
+ .assignment{padding:22px}
+ .dashboard .heading>.secondary:not(.mobile){border:1px solid var(--line);background:#fff;padding:7px 12px}
+ .dashboard .heading h1{font-size:28px}
+ .dashboard{margin-top:4px}
+ .result-strip>div+div{padding-left:14px}
+ .score .secondary{padding:6px 10px;min-height:38px}
+}
