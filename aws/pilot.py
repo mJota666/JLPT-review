@@ -59,12 +59,15 @@ add('Integration', 'ApiGatewayV2::Integration', ApiId=ref('Api'), IntegrationTyp
 add('Invoke', 'Lambda::Permission', FunctionName=ref('Function'), Action='lambda:InvokeFunction',
     Principal='apigateway.amazonaws.com',
     SourceArn=sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))
-add('Routes', 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey='ANY /{proxy+}',
-    Target=sub('integrations/${Integration}'), AuthorizationType='JWT',
-    AuthorizationScopes=['openid'], AuthorizerId=ref('Jwt'))
+routes = {'ClassRoute':'GET /class', 'SubmitRoute':'POST /submit',
+          'ReadReviewRoute':'GET /review/{student}', 'GradeRoute':'POST /review/{student}'}
+for name, route in routes.items():
+    add(name, 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey=route,
+        Target=sub('integrations/${Integration}'), AuthorizationType='JWT',
+        AuthorizationScopes=['openid'], AuthorizerId=ref('Jwt'))
 add('Stage', 'ApiGatewayV2::Stage', ApiId=ref('Api'), StageName='$default', AutoDeploy=True,
     DefaultRouteSettings=dict(ThrottlingBurstLimit=20,ThrottlingRateLimit=10))
-resources['Stage']['DependsOn'] = ['Routes','Invoke']
+resources['Stage']['DependsOn'] = [*routes,'Invoke']
 for k,v in dict(PoolId=ref('Pool'), ClientId=ref('Client'), ApiUrl=sub('${Api.ApiEndpoint}'),
                 LoginUrl=sub('https://${Login}.auth.${AWS::Region}.amazoncognito.com')).items():
     stack['Outputs'][k] = {'Value':v}
