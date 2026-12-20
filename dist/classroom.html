@@ -7,63 +7,53 @@
   <meta name="robots" content="noindex">
   <title>Lớp học N3 · JLPT Review</title>
   <link rel="stylesheet" href="./library.css">
-  <link rel="stylesheet" href="./n3.css">
-  <style>
-    .top{height:auto;padding:14px 0;gap:10px}
-    .top a:last-of-type{font-size:15px}
-    main.shell{max-width:920px;padding-bottom:64px}
-    .intro{background-position:45% 40%}
-    #status{margin:14px 0;font-weight:600;color:var(--red)}
-    #app{display:grid;gap:16px}
-    h2{margin-bottom:10px}
-    h3{margin:0 0 12px}
-    section{padding:clamp(16px,3vw,28px)}
-    .bar,.student{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-    .student{padding:14px 0;border-top:1px solid var(--line)}
-    .pill{color:var(--green);font-size:14px;font-weight:700}
-    .jp{font-size:clamp(21px,2vw,27px);line-height:1.9;margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-    .row{padding:20px 0;border-top:1px solid var(--line)}
-    .row:first-of-type{margin-top:14px}
-    .answers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px}
-    .answers label{border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font-size:21px}
-    .answers label:has(:checked){background:#e3f2ec;border-color:var(--green)}
-    [type=radio]{accent-color:var(--green);margin-right:12px}
-    .bank button,.line button{font-size:20px;padding:8px 12px}
-    .line{min-height:68px}
-    .notice{padding:14px;border-radius:10px;margin-top:12px;overflow-wrap:anywhere;white-space:pre-wrap}
-    .row textarea{min-height:90px}
-    .review textarea{font-size:17px}
-    select{font:inherit;padding:10px;border:1px solid var(--line);background:white;border-radius:8px}
-    .primary,.secondary{font-size:15px;padding:10px 16px}
-    #app>section:last-child{margin-bottom:16px}
-    .actions{flex-wrap:wrap}
-    @media(max-width:620px){.intro{background:#fff1dc}.top a:last-of-type{display:none}.student b{width:100%}}
-  </style>
+  <link rel="stylesheet" href="./classroom.css">
   <script type="module" src="./classroom.js"></script>
 </head>
 <body>
+<svg width="0" height="0" hidden aria-hidden="true">
+  <defs>
+    <path id="right" d="M4 12h16m-6-6 6 6-6 6"/>
+    <path id="left" d="M20 12H4m6-6-6 6 6 6"/>
+    <path id="book" d="M12 6Q8 3 2 4V19Q9 18 12 21Q16 18 22 19V4Q16 3 12 6V21"/>
+    <path id="lock" d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+    <path id="exit" d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/>
+    <path id="check" d="M4 12l5 5L20 6"/>
+    <path id="grid" d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/>
+    <path id="reload" d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/>
+    <path id="close" d="M5 5l14 14M5 19 19 5"/>
+  </defs>
+</svg>
 <header><div class="shell top">
   <a class="brand" href="./index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><circle cx="22" cy="13" r="11" fill="#e45c42"/><path fill="#17594e" stroke="white" stroke-width="2" d="M1 12q12 0 21 8 8-8 21-8v20q-11 0-21 6-8-6-21-6z"/><path stroke="white" stroke-width="2" d="M22 20v18"/></svg>JLPT Review</a>
-  <a href="./index.html">Về thư viện</a>
-  <button id="logout" class="secondary" hidden>Đăng xuất</button>
+  <a class="library" href="./index.html"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg>Thư viện</a>
+  <span id="identity"></span>
+  <button id="logout" aria-label="Đăng xuất" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#exit"/></svg><span>Đăng xuất</span></button>
 </div></header>
 <main class="shell">
-  <div class="intro">
-    <div class="kicker">Lớp học　/　Bài 1 &amp; 2</div>
-    <h1>Ôn ngữ pháp N3</h1>
-    <p id="identity">Lớp thử nghiệm · Chỉ dành cho thành viên</p>
-  </div>
   <p id="status" role="alert"></p>
   <div id="app">
-    <section>
-      <h2>Đăng nhập lớp học</h2>
-      <p>Dùng tài khoản lớp để nộp bài, xem điểm và nhận phản hồi riêng. Lần đầu đăng nhập, hãy đổi mật khẩu tạm thời.</p>
-      <div class="actions" style="margin-top:20px">
-        <button class="primary" id="login">Đăng nhập</button>
-        <a href="./n3.html" class="secondary">Tự luyện không đăng nhập</a>
+    <section class="welcome">
+      <div class="poster">
+        <div class="eyebrow">JLPT N3　/　Bài 1 &amp; 2</div>
+        <h1>Ôn ngữ pháp</h1>
+        <p>40 câu hỏi　·　4 dạng bài</p>
+      </div>
+      <div class="signin">
+        <div class="seal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg></div>
+        <h2>Vào lớp học</h2>
+        <p>Đăng nhập để nộp bài, xem điểm và nhận góp ý riêng từ giáo viên.</p>
+        <button class="primary" id="login">Đăng nhập<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#right"/></svg></button>
+        <p class="note">Lần đầu vào lớp, dùng mật khẩu tạm thời do giáo viên cấp.</p>
+        <a class="practice" href="./n3.html">Tự luyện không cần đăng nhập</a>
       </div>
     </section>
   </div>
 </main>
+<dialog id="menu" aria-label="Mục lục"><button aria-label="Đóng mục lục" id="dismiss"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></dialog>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2><p></p>
+  <form method="dialog"><button class="secondary" value="cancel" autofocus>Quay lại</button><button class="primary" value="ok"></button></form>
+</dialog>
 </body>
 </html>

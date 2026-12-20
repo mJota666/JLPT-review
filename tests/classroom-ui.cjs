@@ -1,0 +1,94 @@
+// Run from project root with playwright-core available. All network requests are intercepted.
+const path = require('node:path'), fs = require('node:fs'), assert = require('node:assert/strict');
+const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+(async()=>{
+ const browser = await chromium.launch();
+ try{
+ const page=await browser.newPage();
+ const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+page.setDefaultTimeout(3000);
+ const base='https://mjota666.github.io/JLPT-review/';
+ await page.route("**/*",route=>route.abort());
+ await page.route(base+'**',r=>r.fulfill({path:path.resolve('dist',new URL(r.request().url()).pathname.split('/').pop())}));
+ const bank=require('node:vm').runInNewContext(fs.readFileSync('dist/n3-data.js','utf8')+';questions');
+ const qs=bank.map((q,i)=>({id:'q'+i,type:q.type,prompt:q.prompt,hint:q.hint,choices:q.choices&&{...q.choices},parts:q.parts&&{...q.parts}}));
+ const s={name:'student01',uid:'test-s',questions:qs,role:'student',version:'V#1'};
+ const state={phase:'PENDING',autoEarned:26,autoMax:30,manualMax:10};
+ const r={...s,state,scores:{},solutions:{},answers:{},marks:{},revision:0};
+ bank.forEach((q,i)=>{
+   const k='q'+i;
+   r.scores[k]=i<4?0:1;r.solutions[k]={answer:q.answer,why:q.why};
+   r.answers[k]=q.parts?q.parts.map((p,i)=>String(i)):q.choices?'0':q.answer;
+ });
+ const t={name:'teacher01',role:'teacher',students:[{name:'student01',uid:'test-s',state},{name:'student02',uid:'test2',state:{...state,phase:'RELEASED',totalEarned:37}},{name:'student03'},{name:'student04'},{name:'student05'}]};
+ let record=s;
+
+ await page.addInitScript(()=>sessionStorage.setItem('jlpt:class:login',JSON.stringify({state:'demo',verifier:'demo'})));
+ await page.route('**/oauth2/token',route=>route.fulfill({json:{access_token:'demo'}}));
+
+ await page.route('https://*.execute-api.ap-southeast-1.amazonaws.com/**',route=>{
+   const req=route.request(),key=new URL(req.url()).pathname;
+   if(req.method()==='OPTIONS')return route.fulfill({status:204});
+
+   if(key==='/class')return route.fulfill({json:record});
+   if(key==='/submit') {assert.equal(Object.keys(req.postDataJSON().answers).length,40);return route.fulfill({json:r})}
+   if(req.method()==='POST'){
+      const b=req.postDataJSON();r.revision++;r.marks=b.marks;
+      if(b.release){assert.equal(Object.keys(r.marks).length,10);r.state={...state,phase:'RELEASED',totalEarned:36,manualEarned:10}}
+   }
+   return route.fulfill({json:r});
+ });
+ const start=async data=>{
+   record=data;
+   await page.goto(base+'classroom.html?code=fake&state=demo');
+   await page.waitForSelector('#identity:not(:empty)');
+ };
+ const w=async width=>{await page.setViewportSize({width,height:width>900?860:840});await page.waitForTimeout(100);assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'overflow '+width)};
+ const click=async s=>page.locator(s).first().click();
+ await w(1360);
+ await page.goto(base+'classroom.html');
+
+ await start(s);
+ await click('.answers label:nth-child(2)');
+ await click('.controls .primary');await click('.prev');
+ assert.equal(await page.locator('.answers input:checked').count(),1);
+ await w(390);
+ await click('.mobile');await click('#menu .map button:nth-child(3)');
+ await click('.bank button');await click('.line button');
+ await w(1360);
+ await start(t);
+ await click('.student .primary');await page.waitForSelector('.grade');
+
+ await click('.grade button:nth-of-type(2)');
+await page.locator('textarea').fill('Nhận xét riêng');
+await click('.commands .secondary');
+await page.waitForSelector('text=Đã lưu bản nháp.');
+for(let i=1;i<10;i++){await click('.controls .primary');await click('.grade button:nth-of-type(2)')}
+await click('.commands .primary');await click('#confirm .primary');
+await page.waitForSelector('text=Điểm chính thức');
+await w(390);
+await w(1360);
+await start(s);
+await click('.commands button');
+await page.waitForSelector('.warning');
+await page.evaluate(()=>sessionStorage.clear());
+await start(s);
+for(const [i,q] of qs.entries()){
+ if(q.choices)await click('.answers label');
+ else if(q.parts)for(let j=0;j<5;j++)await click('.bank button:enabled');
+ else await page.locator('.editor input,.editor textarea').fill('日本語');
+ if(i!==39)await click('.controls .primary');
+}
+await click('.commands button');await click('#confirm .primary');
+await page.waitForSelector('.score');
+
+for (const size of [320,375,768,920,1360]) {
+ await w(size);
+ for(let i=0;i<40;i++){
+    if(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth))throw Error('overflow '+size+' '+i);
+    if(i<39)await click('.controls .primary');
+ }
+ await start(r);
+}
+assert.deepEqual(errors,[]);console.log('Classroom rendering, navigation, submission and teacher review passed');}finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1});

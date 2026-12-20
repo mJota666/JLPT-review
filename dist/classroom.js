@@ -8,7 +8,7 @@ const message = document.querySelector('#status');
 const logout = document.querySelector('#logout');
 const prefix = 'jlpt:class:';
 const labels = {choice:'Chọn đáp án đúng',fill:'Điền ngữ pháp',order:'Sắp xếp câu',write:'Đặt câu'};
-let token;
+let token, dirty=false;
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random = () => base64(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -22,7 +22,9 @@ async function begin() {
   }));
 }
 
-function signOut() {
+async function signOut() {
+  if ((dirty || app.querySelector('.editor')) && !await confirmAction('Đăng xuất?', 'Bản nháp trong thẻ này và các thay đổi chưa lưu sẽ mất.', 'Đăng xuất')) return;
+  dirty=false;
   token = null;
   for (const key of Object.keys(sessionStorage)) if (key.startsWith(prefix)) sessionStorage.removeItem(key);
   app.replaceChildren();
@@ -68,9 +70,10 @@ const action = (text,fn,cls='secondary') => bind(el('button',text,cls),fn);
 function jp(text) {
   const p = el('p','','jp');
   p.lang = 'ja';
-  for (const part of text.split(/(\p{Script=Han}+（[ぁ-ん]+）)/u)) {
+  for (const part of text.split(/(\p{Script=Han}+（[ぁ-ん]+）|（　+）)/u)) {
     const match = part.match(/^(\p{Script=Han}+)（([ぁ-ん]+)）$/u);
-    if (!match) p.append(part);
+    if (/^（　+）$/.test(part)) p.append(el('span','　　　','gap'));
+    else if (!match) p.append(part);
     else {
       const ruby = el('ruby',match[1]);
       ruby.append(el('rt',match[2]));
@@ -79,228 +82,408 @@ function jp(text) {
   }
   return p;
 }
-function block(title) {
-  const s = el('section');
-  s.append(el('h2',title));
-  app.append(s);
-  return s;
+const menu = document.querySelector('#menu');
+const desktop = matchMedia('(min-width: 901px)');
+document.querySelector('#dismiss').onclick=()=>menu.close();
+window.addEventListener('beforeunload',e=>{
+  if (dirty) { e.preventDefault(); e.returnValue=true; }
+});
+function confirmAction(title,description,ok) {
+  const box=document.querySelector('#confirm');
+  box.querySelector('h2').textContent=title;
+  box.querySelector('p').textContent=description;
+  box.querySelector('.primary').textContent=ok;
+  box.returnValue='';
+  box.showModal();
+  return new Promise(resolve=>{box.onclose=()=>resolve(box.returnValue==='ok');});
+}
+function icon(name) {
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  svg.setAttribute('class','icon');
+  svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const use=document.createElementNS(svg.namespaceURI,'use');
+  use.setAttribute('href','#'+name);
+  svg.append(use);
+  return svg;
+}
+function group(cls,...children) {
+  const box=el('div','',cls);
+  box.append(...children);
+  return box;
+}
+function button(text,fn,cls='secondary') {
+  const b=el('button',text,cls);
+  b.type='button';
+  b.onclick=fn;
+  return b;
+}
+async function refresh() {
+  const data=await request('/class');
+  document.querySelector('#identity').textContent=data.name;
+  show(data);
 }
 function outcome(s) {
   if (!s) return 'Chưa nộp';
-  if (s.phase==='PENDING') return s.autoEarned+'/'+s.autoMax+' · Chờ chấm '+s.manualMax+' câu';
-  return s.totalEarned+'/'+(s.autoMax+s.manualMax)+' · Đã trả điểm';
+  return s.phase==='PENDING'?'Chờ chấm':'Đã trả điểm';
 }
-function rowFor(q,n) {
-  const row = el('div','','row');
-  row.append(el('b','Câu '+(n+1)+' · '+labels[q.type],'pill'));
-  if (q.prompt) row.append(jp(q.prompt));
-  if (q.hint && q.type==='write') row.append(el('p',q.hint));
-  return row;
+function points(s) {
+  if (!s) return '—';
+  return s.phase==='PENDING'?s.autoEarned+'/'+s.autoMax:s.totalEarned+'/'+(s.autoMax+s.manualMax);
 }
-function worksheet(data) {
-  const draftKey = prefix+data.uid+':n3:01:'+data.version;
-  const draft = JSON.parse(sessionStorage.getItem(draftKey) || 'null') || {requestId:crypto.randomUUID(),answers:{}};
-  const answers = draft.answers;
-  const count = el('strong');
-  const header = block('Bài tập · 40 câu');
-  header.append(el('p','Nộp một lần. Xem ngay điểm 30 câu đầu. Giáo viên sẽ chấm và nhận xét 10 câu đặt câu sau.'),
-    el('p','Bản nháp chỉ lưu trong thẻ này. Sau 1 giờ, tải lại và đăng nhập lại trong cùng thẻ. Đăng xuất hoặc đóng thẻ sẽ xóa bản nháp.','notice sample'));
-  const rows = new Map();
-  const answered = q => q.parts ? answers[q.id]?.length===Object.keys(q.parts).length :
-    !!answers[q.id]?.replace(/[\s、。,.]/gu,'');
-  function save() {
-    count.textContent = data.questions.filter(answered).length+' / '+data.questions.length+' câu đã làm';
-    sessionStorage.setItem(draftKey,JSON.stringify(draft));
-  }
-  const nav = el('div','','actions');
-  header.append(nav);
-  let part, last;
-  data.questions.forEach((q,n) => {
-    if (q.type!==last) {
-      part = block(labels[q.type]);
-      const destination = part;
-      nav.append(action(labels[q.type],()=>destination.scrollIntoView()));
-      last = q.type;
-    }
-    const row = rowFor(q,n);
-    rows.set(q.id,row);
-    part.append(row);
-    if (q.type==='choice') {
-      const grid = el('div','','answers');
-      for (const [id,text] of Object.entries(q.choices).sort()) {
-        const label = el('label'), radio = el('input');
-        radio.type='radio';
-        radio.name=q.id;
-        radio.checked=answers[q.id]===id;
-        radio.onchange=()=>{answers[q.id]=id;save();};
-        label.lang='ja';
-        label.append(radio,text);
-        grid.append(label);
-      }
-      row.append(grid);
-    } else if (q.type==='order') {
-      const order = answers[q.id] ||= [];
-      const line = el('div','','line'), bank = el('div','','bank');
-      line.lang=bank.lang='ja';
-      const render = () => {
-        line.replaceChildren(...order.map((id,i)=>action(q.parts[id],()=>{order.splice(i,1);render();},'')));
-        bank.replaceChildren(...Object.keys(q.parts).sort().map(id=>{
-          const b = action(q.parts[id],()=>{order.push(id);render();},'');
-          b.disabled=order.includes(id);
-          return b;
-        }));
-        save();
-      };
-      row.append(el('p','Chọn cụm theo thứ tự. Bấm cụm đã chọn để gỡ.'),line,bank);
-      render();
-    } else {
-      const input = el(q.type==='fill' ? 'input' : 'textarea');
-      input.lang='ja';
-      input.maxLength=q.type==='fill' ? 60 : 300;
-      input.setAttribute('aria-label','Câu '+(n+1));
-      input.value=answers[q.id] || '';
-      input.oninput=()=>{answers[q.id]=input.value;save();};
-      row.append(input);
-    }
-    if (q.hint && q.type!=='write') {
-      const hint=el('details');
-      hint.append(el('summary','Gợi ý'),jp(q.hint));
-      row.append(hint);
-    }
-  });
-  const footer = el('section','','bar');
-  footer.append(count,action('Nộp bài',async()=>{
-    const missing = data.questions.find(q=>!answered(q));
-    if (missing) {
-      const row=rows.get(missing.id);
-      row.scrollIntoView({block:'center'});
-      row.querySelector('input,textarea,button:not(:disabled)')?.focus({preventScroll:true});
-      const notice = el('p','Hãy hoàn thành câu này trước khi nộp.','notice retry');
-      notice.setAttribute('role','alert');
-      row.querySelector('.retry')?.remove();
-      row.append(notice);
-      row.addEventListener('input',()=>notice.remove(),{once:true});
-      row.addEventListener('click',()=>notice.remove(),{once:true});
-      return;
-    }
-    if (!confirm('Nộp bài ngay? Sau khi nộp, bạn không thể thay đổi câu trả lời.')) return;
-    app.inert=true;
-    try {
-      const result=await request('/submit',{...draft,version:data.version});
-      sessionStorage.removeItem(draftKey);
-      show(result);
-    } finally { app.inert=false; }
-  },'primary'));
-  app.append(footer);
-  save();
-}
-
-async function refresh() {
-  const data=await request('/class');
-  document.querySelector('#identity').textContent=(data.role==='teacher'?'Giáo viên':'Học viên')+' · '+data.name;
-  show(data);
-}
-
 function roster(students) {
-  const list=block('Bài nộp · '+students.filter(s=>s.state).length+'/'+students.length);
-  list.append(action('Làm mới',refresh));
-  for (const s of students.sort((a,b)=>a.name.localeCompare(b.name))) {
-    const row=el('div','','student');
-    row.append(el('b',s.name),el('span',outcome(s.state)));
-    if (s.state) row.append(action(s.state.phase==='PENDING'?'Chấm bài':'Xem bài',
-      async()=>show(await request('/review/'+s.uid),s.uid)));
-    list.append(row);
+  const reload=action('Làm mới',refresh);
+  reload.prepend(icon('reload'));
+  const header=group('heading',group('',el('div','Ngữ pháp N3　/　Bài 1 & 2','eyebrow'),el('h1','Bài nộp của lớp')),reload);
+  const tabs=group('tabs');
+  const search=el('input');
+  search.type='search';
+  search.placeholder='Tìm học viên';
+  search.setAttribute('aria-label','Tìm học viên');
+  const rows=group('rows');
+  const filters=['Tất cả','Chờ chấm','Đã trả điểm','Chưa nộp'];
+  const matches=(s,i)=>!i||outcome(s.state)===filters[i];
+  students.sort((a,b)=>a.name.localeCompare(b.name));
+  let active=0;
+  function draw() {
+    [...tabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
+    rows.replaceChildren();
+    for (const s of students.filter(s=>matches(s,active)&&s.name.toLowerCase().includes(search.value.toLowerCase().trim()))) {
+      const row=group('student',group('person',el('span',s.name.slice(-2),'avatar'),el('b',s.name)),
+        el('span',outcome(s.state),'badge '+(s.state?.phase||'')),el('strong',points(s.state)));
+      if (s.state) {
+        const pending=s.state.phase==='PENDING';
+        row.append(action(pending?'Chấm bài':'Xem bài',async()=>{
+          app.inert=true;
+          try {show(await request('/review/'+s.uid),s.uid);} finally {app.inert=false;}
+        },pending?'primary':'secondary'));
+      }
+      rows.append(row);
+    }
+    if (!rows.childElementCount) rows.append(el('p','Không có học viên phù hợp.','empty'));
   }
+  filters.forEach((text,i)=>{
+    const b=button(text,()=>{active=i;draw();},'tab');
+    b.append(el('span',String(students.filter(s=>matches(s,i)).length)));
+    tabs.append(b);
+  });
+  search.oninput=draw;
+  app.append(header,group('paper roster',group('filters-row',tabs,search),rows));
+  draw();
 }
 
-function results(data,student) {
-  const pending = data.state.phase==='PENDING';
-  const edit = student && pending;
-  const head=block((student?data.name+' · ':'')+outcome(data.state));
-  if (pending) head.append(el('p',student?'Chỉ học viên này thấy nhận xét sau khi trả điểm.':'Giáo viên sẽ chấm phần đặt câu và trả nhận xét riêng sau.'));
-  const inputs = {};
-  const back = async()=>{
-    if (!dirty || confirm('Rời bài và bỏ các thay đổi chưa lưu?')) await refresh();
-  };
-  let dirty=false;
-  const saved=el('span');
-  head.append(action(student?'Danh sách bài nộp':'Cập nhật kết quả',back));
-  const auto = el('details');
-  auto.open=!student;
-  auto.append(el('summary','Điểm tự động · '+data.state.autoEarned+'/'+data.state.autoMax));
-  head.append(auto);
-  const writing = block('Đặt câu');
-  data.questions.forEach((q,n)=>{
-    const id=q.id, row=rowFor(q,n), answer=data.answers[id], key=data.solutions[id];
-    const text=q.parts?answer.map(k=>q.parts[k]).join(''):q.choices?q.choices[answer]:answer;
-    row.append(el('p',student?'Bài làm':'Câu trả lời của bạn'),jp(text));
-    if (q.type!=='write') {
-      const correct=data.scores[id]===1;
-      row.append(el('div',(correct?'Đúng · 1/1':'Chưa đúng · 0/1')+'\n'+key.answer+'\n'+key.why,
-        'notice '+(correct?'correct':'retry')));
-      auto.append(row);
-      return;
+function editor(q,n,answers,change) {
+  const area=group('editor');
+  const value=answers[q.id];
+  if (q.choices) {
+    const grid=group('answers');
+    Object.entries(q.choices).sort().forEach(([id,text],i)=>{
+      const label=el('label'), radio=el('input');
+      radio.type='radio';
+      radio.name=q.id;
+      radio.checked=value===id;
+      radio.onchange=()=>change(id);
+      label.append(radio,el('b','ABCD'[i]),jp(text));
+      grid.append(label);
+    });
+    area.append(grid);
+  } else if (q.parts) {
+    const order=value||[];
+    const line=group('line'),bank=group('bank');
+    line.lang=bank.lang='ja';
+    function render() {
+      line.replaceChildren(...order.map((id,i)=>{
+        const b=button(q.parts[id],()=>{order.splice(i,1);change(order);render();bank.children[Object.keys(q.parts).sort().indexOf(id)].focus();},'chip');
+        b.setAttribute('aria-label','Gỡ '+q.parts[id]);
+        return b;
+      }));
+      bank.replaceChildren(...Object.keys(q.parts).sort().map(id=>{
+        const b=button(q.parts[id],()=>{
+          order.push(id); change(order); render();
+          (bank.querySelector('button:enabled')||line.lastChild).focus({preventScroll:true});
+        },'chip');
+        b.disabled=order.includes(id);
+        return b;
+      }));
     }
-    writing.append(row);
-    if (key) row.append(el('p','Câu mẫu · '+key.answer+'\n'+key.why,'notice sample'));
-    const mark=data.marks?.[id];
-    if (!edit) {
-      if (mark) row.append(el('p',mark.points+'/1 · '+(mark.feedback||'Không có nhận xét thêm.'),'notice correct'));
-      return;
-    }
-    row.classList.add('review');
-    const select=el('select'), comment=el('textarea');
-    select.append(new Option('Chưa chấm',''),new Option('1 điểm','1'),new Option('0 điểm','0'));
-    select.value=mark?.points ?? '';
-    select.setAttribute('aria-label','Điểm câu '+(n+1));
-    comment.placeholder='Nhận xét riêng cho học viên';
-    comment.setAttribute('aria-label','Nhận xét câu '+(n+1));
+    area.append(el('p','Chọn từng cụm để ghép câu. Bấm lại để gỡ.','guide'),line,bank);
+    render();
+  } else {
+    const fill=q.type==='fill';
+    const input=el(fill?'input':'textarea');
+    input.lang='ja';
+    input.maxLength=fill?60:300;
+    input.placeholder=fill?'Điền phần còn thiếu…':'Viết câu của bạn…';
+    input.setAttribute('aria-label','Câu '+(n+1));
+    input.value=value||'';
+    input.oninput=()=>change(input.value);
+    area.append(input);
+  }
+  if (q.hint && q.type!=='write') {
+    const hint=el('details');
+    hint.append(el('summary','Xem gợi ý'),jp(q.hint));
+    area.append(hint);
+  }
+  return area;
+}
+function feedback(data,q,edit,update) {
+  const id=q.id, value=data.answers[id], key=data.solutions[id];
+  const text=q.parts?value.map(k=>q.parts[k]).join(''):q.choices?q.choices[value]:value;
+  const mark=data.marks?.[id];
+  const mine=group('response',el('b',edit?'Bài làm của học viên':'Câu trả lời','caption'),jp(text));
+  const area=group('review',mine);
+  if (q.type!=='write') {
+    const ok=data.scores[id]===1;
+    const reason=group('reason '+(ok?'good':'bad'),el('b',ok?'Đúng · 1/1':'Cần xem lại · 0/1'));
+    if (!ok) reason.append(jp(key.answer));
+    reason.append(el('p',key.why));
+    area.append(reason);
+    return area;
+  }
+  if (edit) {
+    const scores=group('grade',el('b','Chấm điểm'));
+    const comment=el('textarea');
     comment.maxLength=500;
     comment.value=mark?.feedback||'';
-    comment.oninput=select.onchange=()=>{dirty=true;saved.textContent='Chưa lưu.';};
-    row.append(select,comment);
-    inputs[id]={select,comment};
-  });
-  if (!edit) return;
-  const submit = async release=>{
-    const marks={};
-    for (const [id,{select,comment}] of Object.entries(inputs)) {
-      if (!select.value) {
-        if (!release && !comment.value) continue;
-        select.focus();
-        select.setCustomValidity('Chọn điểm cho câu này.');
-        select.reportValidity();
-        select.setCustomValidity('');
-        return;
-      }
-      marks[id]={points:Number(select.value),feedback:comment.value};
+    comment.placeholder='Nhận xét riêng cho học viên…';
+    comment.setAttribute('aria-label','Nhận xét riêng');
+    const now=()=>data.marks[id]||={feedback:''};
+    [0,1].forEach(v=>{
+      const b=button(v+' điểm',()=>{
+        now().points=v;
+        scores.querySelectorAll('button').forEach(btn=>btn.setAttribute('aria-pressed',btn===b));
+        update();
+      });
+      b.setAttribute('aria-pressed',mark?.points===v);
+      scores.append(b);
+    });
+    comment.oninput=()=>{now().feedback=comment.value;update();};
+    area.append(scores,comment);
+  } else if (mark) area.append(group('reason '+(mark.points?'good':'bad'),
+    el('b','Giáo viên · '+mark.points+'/1'),el('p',mark.feedback||'Không có nhận xét thêm.')));
+  else area.append(el('p','Giáo viên sẽ trả điểm và nhận xét sau.','guide'));
+  if (key) {
+    const details=el('details');
+    details.append(el('summary','Câu mẫu và tiêu chí chấm'),jp(key.answer),el('p',key.why));
+    area.append(details);
+  }
+  return area;
+}
+function lesson(data,student) {
+  const {questions,state}=data;
+  const edit=student&&state.phase==='PENDING';
+  const draftKey=prefix+data.uid+':n3:01:'+data.version;
+  const draft=(!state && JSON.parse(sessionStorage.getItem(draftKey)||'null')) || {requestId:crypto.randomUUID(),answers:{}};
+  const {answers}=draft;
+  const groups=[...new Set(questions.map(q=>q.type))];
+  const indices=type=>questions.map((q,i)=>q.type===type?i:-1).filter(i=>i>=0);
+  function status(q) {
+    const a=answers[q.id];
+    if (!state) return (q.parts?a?.length===Object.keys(q.parts).length:!!a?.replace(/[\s、。,.]/gu,''))?'done':'todo';
+    const score=q.type==='write'?data.marks?.[q.id]?.points:data.scores[q.id];
+    if (score==null) return 'todo';
+    return edit&&q.type==='write'?'done':score?'done':'wrong';
+  }
+  const first=statusName=>questions.findIndex(q=>status(q)===statusName);
+  let current=state ? (student?indices('write')[0]:Math.max(0,first('wrong'))) : draft.current??0;
+  if (!Number.isInteger(current)||!questions[current]) current=0;
+  if (edit && first('todo')>=0) current=first('todo');
+
+  const open=button('Mục lục',()=>menu.showModal(),'secondary mobile');
+  open.setAttribute('aria-haspopup','dialog');
+  open.prepend(icon('grid'));
+  const head=group('heading',group('',el('div','JLPT N3　/　Bài 1 & 2','eyebrow'),
+    el('h1',student?data.name:state?'Kết quả của bạn':'Ôn ngữ pháp')),open);
+  const sheet=group('paper sheet'),side=el('aside','','paper');
+  if (state) sheet.classList.add('graded');
+  const tallies=group('tallies');
+  const hint=el('p','','note');
+  hint.setAttribute('role','status');
+  const map=group('map');
+  const grid=group('numbers');
+  const panel=group('overview',tallies,map,grid);
+  side.append(panel);
+  const title=el('h2');
+  title.tabIndex=-1;
+  const currentLabel=el('span','','counter');
+  const reading=button('Furigana',()=>{
+    const off=sheet.classList.toggle('hide-readings');
+    reading.setAttribute('aria-pressed',!off);
+  },'reading');
+  reading.setAttribute('aria-pressed','true');
+  reading.title='Bật hoặc tắt cách đọc trên chữ Hán';
+  const box=group('question');
+  const prev=button('Câu trước',()=>go(current-1),'prev');
+  prev.prepend(icon('left'));
+  const next=button('',()=>go(current+1),'primary');
+  const controls=group('controls',prev,next);
+  sheet.append(group('tools',currentLabel,reading),title,box,controls);
+  const layout=group('layout',sheet,side);
+  const save=action('Lưu nháp',()=>submit(false));
+  const send=action(edit?'Trả điểm':'Nộp bài',()=>submit(true),'primary');
+  const commands=group('commands');
+  if (edit) commands.append(save);
+  if (!state||edit) commands.append(send);
+  if (!state) hint.textContent='Bản nháp lưu trong thẻ này đến khi đóng thẻ hoặc đăng xuất.';
+  if (state) {
+    const reload=action(student?'Danh sách lớp':'Cập nhật điểm',async()=>{
+      if (dirty&&!await confirmAction('Về danh sách lớp?','Nhận xét chưa lưu sẽ mất.','Rời bài')) return;
+      await refresh();
+    });
+    reload.prepend(icon(student?'left':'reload'));
+    head.prepend(reload);
+    const score=el('strong',points(state));
+    const pending=state.phase==='PENDING';
+    const summary=group('score',score,el('span',pending?'Điểm tự động':'Điểm chính thức'));
+    if (pending) summary.append(el('span',edit?'Đang chấm phần đặt câu':'Chờ giáo viên chấm '+state.manualMax+' câu viết','badge PENDING'));
+    else summary.append(el('span','Đặt câu · '+state.manualEarned+'/'+state.manualMax));
+    if (first('wrong')>=0) summary.append(button('Xem câu sai',()=>{
+      const i=questions.findIndex((q,n)=>n>current&&status(q)==='wrong');
+      go(i<0?first('wrong'):i);
+    },'link'));
+
+    app.append(head,summary,layout);
+  } else app.append(head,layout);
+
+  function place() {
+    if (menu.open) menu.close();
+    if (desktop.matches) {
+      side.append(panel,commands,hint);
+      if (state) side.insertBefore(controls,commands);
+    } else {
+      menu.append(panel);
+      sheet.append(controls,commands,hint);
     }
-    if (release && !confirm('Trả điểm và nhận xét cho '+data.name+'? Không thể sửa sau khi trả điểm.')) return;
+  }
+  desktop.onchange=place;
+  place();
+  if (!edit&&state) commands.hidden=hint.hidden=true;
+  const names={done:state&&!edit?'Đúng':'Đã làm',todo:state?'Chưa chấm':'Chưa làm',wrong:'Chưa đúng'};
+  function update() {
+    const marked=questions.filter(q=>status(q)!=='todo').length;
+    const value=edit?marked-state.autoMax:marked;
+    const total=edit?state.manualMax:questions.length;
+    if (!state) {
+      try {sessionStorage.setItem(draftKey,JSON.stringify({...draft,current}));}
+      catch {hint.textContent='Không lưu được bản nháp. Giữ trang này mở.';}
+    }
+    const meter=el('progress');
+    meter.value=value;
+    meter.max=total;
+    meter.setAttribute('aria-label','Tiến độ');
+    tallies.replaceChildren(group('spread',el('b',edit?'Đã chấm câu viết':state?'Đã chấm':'Tiến độ'),el('strong',value+'/'+total)),meter);
+    for (const [k,b] of [...map.children].entries()) {
+      const list=indices(groups[k]);
+      const correct=list.filter(i=>status(questions[i])==='done').length;
+      const pending=state&&groups[k]==='write'&&!edit&&state.phase==='PENDING';
+      b.lastChild.textContent=pending?'Chờ':correct+'/'+list.length;
+      b.lastChild.title=state&&(!edit||groups[k]!=='write')?'Số câu đúng':'Số câu đã làm';
+      b.setAttribute('aria-pressed',groups[k]===questions[current].type);
+    }
+    for (const button of grid.children) {
+      const q=questions[Number(button.textContent)-1];
+      button.className=status(q);
+      button.setAttribute('aria-label','Câu '+button.textContent+' · '+names[status(q)]);
+    }
+    const last=current===questions.length-1;
+    const missing=first('todo')>=0;
+    next.hidden=last&&(!missing||state&&!edit);
+    next.textContent=last?'Câu còn thiếu':'Câu tiếp';
+    next.append(icon('right'));
+    next.onclick=()=>go(last?first('todo'):current+1);
+    open.lastChild.textContent='Mục lục · '+value+'/'+total;
+    if (!state||edit) send.classList.toggle('ready',!missing);
+  }
+
+  function go(i,focus=true) {
+    if (!questions[i]) return;
+    current=i;
+    const q=questions[i];
+    if (menu.open) menu.close();
+    currentLabel.textContent='Câu '+String(i+1).padStart(2,'0')+' / '+questions.length;
+    box.replaceChildren();
+    if (q.prompt) {
+      const prompt=jp(q.prompt);
+      const gap=prompt.querySelector('.gap');
+      if (gap?.nextSibling?.nodeType===Node.TEXT_NODE && gap.nextSibling.data.startsWith('、')) {
+        gap.nextSibling.splitText(1).before(el('br'));
+      }
+      box.append(prompt);
+    }
+    title.textContent=state&&q.type==='write'?'':labels[q.type];
+    if (state&&q.type==='write') currentLabel.textContent+=' · Đặt câu';
+    if (q.type==='write') box.append(el('p',q.hint,'guide'));
+    if (state) box.append(feedback(data,q,edit,()=>{
+      dirty=true;
+      hint.textContent='Chưa lưu thay đổi.';
+      update();
+    }));
+    else box.append(editor(q,i,answers,a=>{answers[q.id]=a;update();}));
+    reading.hidden=!box.querySelector('rt');
+    prev.disabled=i===0;
+    grid.replaceChildren(...indices(q.type).map(n=>{
+      const b=button(String(n+1),()=>go(n));
+      if (n===i) b.setAttribute('aria-current','step');
+      return b;
+    }));
+    update();
+    if (focus) {
+      currentLabel.tabIndex=-1;
+      currentLabel.focus({preventScroll:true});
+      if (sheet.getBoundingClientRect().top<0) sheet.scrollIntoView({block:'start'});
+    }
+  }
+  groups.forEach((type,k)=>{
+    const b=button('',()=>{
+      const list=indices(type);
+      go(list.find(i=>status(questions[i])==='todo')??list[0]);
+    },'part');
+    b.append(el('span','0'+(k+1)),el('b',labels[type]),el('small'));
+    map.append(b);
+  });
+  async function submit(release) {
+    const missing=questions.findIndex(q=>status(q)==='todo'&&(release||data.marks?.[q.id]?.feedback));
+    if (missing>=0) {
+      go(missing);
+      box.prepend(el('p',edit?'Chọn điểm cho câu này để tiếp tục.':'Bạn còn câu chưa làm. Hãy hoàn thành trước khi nộp.','warning'));
+      return;
+    }
+    if (release && !await confirmAction(edit?'Trả điểm cho '+data.name+'?':'Nộp bài ngay?',
+      edit?'Học viên sẽ thấy điểm và nhận xét. Sau khi trả điểm, bạn không thể sửa.':
+      'Bạn đã làm đủ 40 câu. Sau khi nộp, bạn không thể sửa câu trả lời. Giáo viên sẽ chấm 10 câu đặt câu.',
+      edit?'Trả điểm':'Nộp bài')) return;
     app.inert=true;
     try {
-      const result=await request('/review/'+student,{marks,release,revision:data.revision});
-      dirty=false;
-      if (release) show(result,student);
-      else {data.revision=result.revision; saved.textContent='Đã lưu bản nháp.';}
+      if (!state) {
+        const result=await request('/submit',{answers,requestId:draft.requestId,version:data.version});
+        sessionStorage.removeItem(draftKey);
+        show(result);
+      } else {
+        const marks=Object.fromEntries(Object.entries(data.marks).filter(([,v])=>v.points!=null));
+        const result=await request('/review/'+student,{marks,release,revision:data.revision});
+        dirty=false;
+        if (release) show(result,student);
+        else {data.revision=result.revision;hint.textContent='Đã lưu bản nháp.';}
+      }
     } finally {app.inert=false;}
-  };
-  saved.setAttribute('role','status');
-  const actions=el('div','','actions');
-  actions.append(action('Lưu nháp',()=>submit(false)),action('Trả điểm',()=>submit(true),'primary'),saved);
-  writing.append(actions);
-}
-function show(data,student) {
-  app.replaceChildren();
-  if (data.students) roster(data.students);
-  else if (data.state) results(data,student);
-  else worksheet(data);
-  window.scrollTo(0,0);
+  }
+  go(current,false);
 }
 
+function show(data,student) {
+  dirty=false;
+  desktop.onchange=null;
+  menu.querySelector('.overview')?.remove();
+  app.replaceChildren();
+  if (data.students) roster(data.students);
+  else lesson(data,student);
+  window.scrollTo(0,0);
+}
 bind(document.querySelector('#login'),begin);
 const params=new URLSearchParams(location.search);
 if (location.search) history.replaceState(null,'',location.pathname);
 if (params.has('code')) {
+  app.setAttribute('aria-busy','true');
   try {
     const requestState=JSON.parse(sessionStorage.getItem(prefix+'login'));
     sessionStorage.removeItem(prefix+'login');
@@ -312,5 +495,5 @@ if (params.has('code')) {
     token=(await res.json()).access_token;
     logout.hidden=false;
     await refresh();
-  } catch(e) { error(e); }
+  } catch(e) { error(e); } finally {app.removeAttribute('aria-busy');}
 } else if (params.has('error')) message.textContent='Đăng nhập chưa hoàn tất.';
