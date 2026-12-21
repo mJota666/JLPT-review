@@ -41,6 +41,11 @@ async function request(path, body) {
   });
   if (response.status === 401) throw Error('Phiên đã hết hạn. Tải lại trang rồi đăng nhập lại trong thẻ này.');
   if (response.status === 403) throw Error('Bạn không có quyền truy cập nội dung này.');
+  if (path==='/students') {
+    if (response.status===400) throw Error('Kiểm tra tên đăng nhập và mật khẩu tạm.');
+    if (response.status===409) throw Error('Tên đăng nhập đã tồn tại. Hãy chọn tên khác.');
+    if (response.status===503) throw Error('Chưa thể thêm vào lớp. Liên hệ quản trị viên để kiểm tra tài khoản.');
+  }
   if (response.status === 409) throw Error('Dữ liệu đã thay đổi. Tải lại bài để kiểm tra trước khi thử lại.');
   if (!response.ok) throw Error('Không thể hoàn tất yêu cầu. Hãy kiểm tra kết nối và thử lại.');
   return response.json();
@@ -278,6 +283,76 @@ function answered(q,value) {
 function lessonName(number) {
   return number==='01'?'Bài 1 & 2':'Bài '+Number(number);
 }
+function addStudent() {
+  const box=document.querySelector('#enroll');
+  const form=box.querySelector('form');
+  const name=form.querySelector('#username'), password=form.querySelector('#temporary');
+  const generate=form.querySelector('#generate'), reveal=form.querySelector('#reveal');
+  const submit=form.querySelector('.primary'), cancel=form.querySelector('.secondary');
+  const status=form.querySelector('[role=status]');
+  let created=false;
+  function render() {
+    form.querySelector('h2').textContent=created?'Đã thêm học viên':'Thêm học viên';
+    submit.textContent=created?'Sao chép thông tin':'Tạo tài khoản';
+    cancel.textContent=created?'Đóng':'Hủy';
+    name.readOnly=password.readOnly=created;
+    generate.hidden=created;
+    for (const help of form.querySelectorAll('small')) help.hidden=created;
+  }
+  function mask(hide) {
+    password.type=hide?'password':'text';
+    reveal.textContent=hide?'Hiện':'Ẩn';
+  }
+  mask(true);
+  render();
+  reveal.onclick=()=>mask(password.type==='text');
+  generate.onclick=()=>{
+    password.value=random().slice(0,16)+'Aa3!';
+    mask(false);
+    status.textContent='';
+  };
+  cancel.onclick=()=>box.close();
+  box.oncancel=e=>{if(submit.disabled)e.preventDefault();};
+  box.onclose=()=>{
+    form.reset();
+    mask(true);
+    status.textContent='';
+  };
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if (submit.disabled) return;
+    status.textContent='';
+    if (created) {
+      try {
+        await navigator.clipboard.writeText([redirect+'#n3','Tên đăng nhập: '+name.value,
+          'Mật khẩu tạm: '+password.value,'Hãy đăng nhập trong 7 ngày và đổi mật khẩu ngay lần đầu.'].join('\n'));
+        submit.textContent='Đã sao chép';
+      } catch {status.textContent='Không thể sao chép. Hãy bấm Hiện và sao chép thủ công.';}
+      return;
+    }
+    if (/^(teacher|admin)/.test(name.value)) {
+      status.textContent='Tên học viên không được bắt đầu bằng teacher hoặc admin.';
+      return;
+    }
+    const value=password.value;
+    if (!/^[!-~]{12,64}$/.test(value)||![/[A-Z]/,/[a-z]/,/[0-9]/,/[^a-zA-Z0-9]/].every(re=>re.test(value))) {
+      status.textContent='Kiểm tra yêu cầu mật khẩu hoặc bấm Tạo mật khẩu ngẫu nhiên.';
+      return;
+    }
+    submit.disabled=cancel.disabled=generate.disabled=name.readOnly=password.readOnly=true;
+    try {
+      await request('/students',{username:name.value,password:value});
+      created=true;
+      mask(true);
+    } catch(e) {status.textContent=e.message;}
+    finally {
+      submit.disabled=cancel.disabled=generate.disabled=false;
+      render();
+    }
+  };
+  box.showModal();
+  name.focus();
+}
 function dashboard(data) {
   const teacher=data.role==='teacher';
   const reload=action('Cập nhật',refresh);
@@ -295,6 +370,7 @@ function dashboard(data) {
     progress.append(meter);
   }
   head.insertBefore(progress,reload);
+  if (teacher) head.append(button('+ Thêm học viên',addStudent,'primary add-student'));
   for (const task of data.assignments) {
     const {number,state}=task;
     const draft=teacher||state?null:JSON.parse(sessionStorage.getItem(draftId({...task,uid:data.uid}))||'null');

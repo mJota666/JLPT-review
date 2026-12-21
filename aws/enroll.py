@@ -145,5 +145,3 @@ if __name__=='__main__':
     if not task.get('Item'):
         seed()
     enroll('teacher01','teacher')
-    for i in range(1,6):
-        enroll('student0'+str(i),'student')

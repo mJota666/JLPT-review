@@ -16,6 +16,8 @@ To publish additional ten-question quizzes, pass a private JSON file path to `aw
 
 `aws/enroll.py` targets the pilot stack and imports the public N3 bank once. For first setup, create a private Windows directory at `%LOCALAPPDATA%\JLPT-Pilot` with inheritance disabled and access restricted to the current user before running it. Credential files contain username, initial password and sign-in URL. Keep them out of Git. Share each file privately with its intended user only. Temporary passwords expire after seven days and must be changed at first login. Recovery is administrator-only. Re-running enrollment does not reset existing logins.
 
+Only `teacher01` is bootstrapped by the setup script. Teachers use **Thêm học viên** on the class dashboard to call `POST /students` with a username and temporary password. Cognito suppresses invitations and requires a password change at first login. Copy details before closing, then send them privately. Passwords are never written to DynamoDB. Duplicate names cannot reset accounts. If membership creation fails after Cognito succeeds, an administrator must verify the account and reconcile its membership before sharing it.
+
 ## What people see
 
 | Moment | Student | Teacher |

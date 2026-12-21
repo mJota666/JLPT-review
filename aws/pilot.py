@@ -43,10 +43,11 @@ add('Role', 'IAM::Role', AssumeRolePolicyDocument={'Version':'2012-10-17', 'Stat
         dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem',
                                      'dynamodb:UpdateItem','dynamodb:ConditionCheckItem'],
              Resource=sub('${Classroom.Arn}')),
+        dict(Effect='Allow', Action=['cognito-idp:AdminCreateUser'], Resource=sub('${Pool.Arn}')),
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${Logs.Arn}'))]})])
 add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
     Role=sub('${Role.Arn}'), Runtime='python3.13', Handler='index.handler', MemorySize=256, Timeout=15,
-    Environment={'Variables':{'TABLE':ref('Classroom')}},
+    Environment={'Variables':{'TABLE':ref('Classroom'), 'POOL':ref('Pool')}},
     Code={'ZipFile':(here / 'api.py').read_text(encoding='utf8')})
 add('Api', 'ApiGatewayV2::Api', ProtocolType='HTTP', Name=ref('AWS::StackName'),
     CorsConfiguration=dict(AllowOrigins=[site], AllowHeaders=['authorization','content-type'],
@@ -59,7 +60,7 @@ add('Integration', 'ApiGatewayV2::Integration', ApiId=ref('Api'), IntegrationTyp
 add('Invoke', 'Lambda::Permission', FunctionName=ref('Function'), Action='lambda:InvokeFunction',
     Principal='apigateway.amazonaws.com',
     SourceArn=sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))
-routes = {'ClassRoute':'GET /class', 'SubmitRoute':'POST /submit',
+routes = {'ClassRoute':'GET /class', 'SubmitRoute':'POST /submit', 'EnrollRoute':'POST /students',
           'ReadReviewRoute':'GET /review/{student}', 'GradeRoute':'POST /review/{student}'}
 for name, route in routes.items():
     add(name, 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey=route,

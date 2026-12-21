@@ -109,6 +109,43 @@ def overview(uid, teacher):
         yield item
 
 
+def payload(event):
+    raw = event.get('body') or ''
+    require(not event.get('isBase64Encoded') and len(raw)<=32000)
+    body = json.loads(raw, object_pairs_hook=unique)
+    require(isinstance(body,dict))
+    return body
+
+
+def enroll_student(body, auth, uid):
+    require(set(body)=={'username','password'})
+    name, password = body['username'], body['password']
+    require(isinstance(name,str) and re.fullmatch('[a-z][a-z0-9-]{2,31}',name))
+    require(not name.startswith(('teacher','admin')))
+    require(isinstance(password,str) and re.fullmatch('[!-~]{12,64}',password)
+            and all(re.search(p,password) for p in ('[a-z]','[A-Z]','[0-9]','[^a-zA-Z0-9]')))
+    pool = boto3.client('cognito-idp')
+    try:
+        user = pool.admin_create_user(UserPoolId=os.environ['POOL'], Username=name,
+                                      TemporaryPassword=password, MessageAction='SUPPRESS')['User']
+    except pool.exceptions.UsernameExistsException:
+        raise Invalid(409)
+    except (pool.exceptions.InvalidPasswordException, pool.exceptions.InvalidParameterException):
+        raise Invalid(400)
+    except pool.exceptions.TooManyRequestsException:
+        raise Invalid(429)
+    require(user['UserStatus']=='FORCE_CHANGE_PASSWORD',503)
+    sub = next(a['Value'] for a in user['Attributes'] if a['Name']=='sub')
+    try:
+        db.transact_write_items(TransactItems=[auth,
+            put(roster,'MEMBER#'+sub,classRole='student',displayName=name,createdBy=uid),
+            put('USER#'+sub,roster)])
+    except db.exceptions.ClientError:
+        # Cognito already owns the name. Fail closed until an admin reconciles membership.
+        raise Invalid(503)
+    return {'username':name}
+
+
 def route(event):
     ctx = event['requestContext']
     claims = ctx['authorizer']['jwt']['claims']
@@ -120,6 +157,9 @@ def route(event):
     teacher = role == 'teacher'
     auth = guard(roster,'MEMBER#'+uid,'classRole = :r',{':r':encode(role)})
     path, method = event['rawPath'],ctx['http']['method']
+    if (method,path)==('POST','/students'):
+        require(teacher,403)
+        return enroll_student(payload(event),auth,uid)
     info = {'role':role,'name':user['displayName'],'uid':uid}
     number = (event.get('queryStringParameters') or {}).get('assignment','01')
     if number=='all' and (method,path)==('GET','/class'):
@@ -164,10 +204,7 @@ def route(event):
     rules = read(quiz,version+'#KEY')['rules']
     now = datetime.now(timezone.utc).isoformat()
     if method=='POST':
-        raw = event.get('body') or ''
-        require(not event.get('isBase64Encoded') and len(raw)<=32000)
-        body = json.loads(raw,object_pairs_hook=unique)
-        require(isinstance(body,dict))
+        body = payload(event)
         if not teacher:
             require(set(body)=={'answers','requestId','version'} and body['version']==version)
             token = body['requestId']

@@ -246,3 +246,20 @@ dialog p{margin:18px 0 24px}
  .assignment{padding:15px 17px 17px}
  .score .secondary{padding:6px 10px;min-height:38px}
 }
+#enroll form{display:block}
+#enroll h2{margin:4px 0 16px}
+#enroll label{display:block;font-weight:650;margin:16px 0 7px}
+#enroll input{width:100%;font-size:16px;padding:11px;border:1px solid #b4ccc1;border-radius:10px}
+#enroll small{display:block;color:var(--muted);margin-top:6px;line-height:1.5}
+.password{position:relative}
+#enroll .password input{padding-right:60px}
+#reveal{position:absolute;right:0;top:0;height:100%;padding:0 14px;color:var(--green);font-weight:600}
+#generate{font-size:14px;min-height:40px}
+#enroll .note{background:#eaf5ef;padding:12px;border-radius:10px;margin:10px 0}
+#enroll [role=status]{color:#933916}
+#enroll .commands{flex-wrap:wrap}
+#enroll .commands button{min-width:120px;font-size:15px}
+@media(max-width:680px){
+ #enroll{padding:18px}
+ .dashboard .heading .add-student{grid-column:1/-1}
+}

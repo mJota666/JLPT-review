@@ -35,6 +35,13 @@ page.setDefaultTimeout(3000);
    const req=route.request(),key=new URL(req.url()).pathname;
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
 
+   if(key==='/students'){
+     assert.equal(record.role,'teacher');
+     const {username,password}=req.postDataJSON();
+     assert.ok(password.length>=12);
+     assert.deepEqual(Object.keys(req.postDataJSON()).sort(),['password','username']);
+     return username==='taken'?route.fulfill({status:409}):route.fulfill({json:{username}});
+   }
    const number=new URL(req.url()).searchParams.get('assignment');
    if(number==='all')return route.fulfill({json:{name:record.name,role:record.role,uid:record.uid,
      assignments:tasks.map(task=>({...task,...(record===t?{submitted:task.manual?2:0,pending:task.manual?1:0}:
@@ -90,6 +97,7 @@ page.setDefaultTimeout(3000);
 
  await start(s);
  assert.equal(await page.locator('.task').count(),6);
+ assert.equal(await page.locator('.add-student').count(),0);
  const openTask=async n=>{
    await page.getByRole('button',{name:'Làm bài · Bài '+n,exact:true}).click();
    await page.waitForSelector('.editor');
@@ -126,6 +134,21 @@ page.setDefaultTimeout(3000);
  await click('.bank button');await click('.line button');
  await w(1360);
  await start(t);
+ await click('.add-student');
+ await w(320);
+ await page.fill('#username','taken');
+ await click('#generate');
+ await click('#enroll .primary');
+ await page.waitForSelector('#enroll [role=status]:not(:empty)');
+ await page.fill('#username','test-student');
+ await click('#enroll .primary');
+ await page.waitForSelector('#temporary[readonly]');
+ await page.waitForSelector('text=Đã thêm học viên');
+ await click('#enroll .secondary');
+ await click('.add-student');
+ assert.equal(await page.inputValue('#temporary'),'');
+ await click('#enroll .secondary');
+ await w(1360);
  await click('.dashboard-actions .primary');
  await click('.student .primary');await page.waitForSelector('.grade');
 

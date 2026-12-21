@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex">
   <title>Lớp học N3 · JLPT Review</title>
   <link rel="stylesheet" href="./library.css">
-  <link rel="stylesheet" href="./classroom.css?v=assignments">
-  <script type="module" src="./classroom.js?v=assignments"></script>
+  <link rel="stylesheet" href="./classroom.css?v=enroll">
+  <script type="module" src="./classroom.js?v=enroll"></script>
 </head>
 <body>
 <svg width="0" height="0" hidden aria-hidden="true">
@@ -51,6 +51,28 @@
   </div>
 </main>
 <dialog id="menu" aria-label="Mục lục"><button aria-label="Đóng mục lục" id="dismiss"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></dialog>
+<dialog id="enroll" aria-labelledby="enroll-title">
+  <form autocomplete="off">
+    <div class="eyebrow">JLPT N3</div>
+    <h2 id="enroll-title">Thêm học viên</h2>
+    <label for="username">Tên đăng nhập</label>
+    <input id="username" required pattern="[a-z][a-z0-9\-]{2,31}" maxlength="32" autocapitalize="none" spellcheck="false" aria-describedby="name-help" placeholder="Ví dụ: minh-anh">
+    <small id="name-help">3–32 ký tự, bắt đầu bằng chữ thường. Có thể thêm số và dấu gạch ngang.</small>
+    <label for="temporary">Mật khẩu tạm thời</label>
+    <div class="password">
+      <input type="password" id="temporary" autocomplete="new-password" required minlength="12" maxlength="64" aria-describedby="pass-help">
+      <button type="button" id="reveal">Hiện</button>
+    </div>
+    <small id="pass-help">12–64 ký tự gồm chữ hoa, chữ thường, số và ký hiệu. Không dùng khoảng trắng.</small>
+    <button type="button" class="link" id="generate">Tạo mật khẩu ngẫu nhiên</button>
+    <p class="note">Gửi riêng thông tin đăng nhập cho học viên. Mật khẩu tạm có hiệu lực 7 ngày và phải đổi khi đăng nhập lần đầu.</p>
+    <div role="status"></div>
+    <div class="commands">
+      <button type="button" class="secondary">Hủy</button>
+      <button class="primary ready">Tạo tài khoản</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2><p></p>
   <form method="dialog"><button class="secondary" value="cancel" autofocus>Quay lại</button><button class="primary" value="ok"></button></form>
