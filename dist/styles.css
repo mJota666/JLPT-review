@@ -7,10 +7,10 @@
 }
 
 :root {
-  --ink: #202c3e;
-  --paper: #fbf9f6;
-  --red: #8d455c;
-  --accent: #263b54;
+  --ink: #412637;
+  --paper: #fff3f7;
+  --red: #993357;
+  --accent: #ac3569;
   --yellow: #f0b84b;
   --line: rgba(23, 35, 28, .18);
 }
@@ -60,8 +60,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outlin
   z-index: -1;
 }
 
-.slide:nth-child(3n + 2) { background-color: #f7eeee; }
-.slide:nth-child(3n) { background-color: #f5efed; }
+.slide:nth-child(3n + 2) { background-color: #fce7f1; }
+.slide:nth-child(3n) { background-color: #ffe5e7; }
 
 .eyebrow {
   margin: 0 0 1rem;
@@ -238,10 +238,10 @@ progress {
   appearance: none;
   border: 0;
   border-radius: 1rem;
-  background: #e6d9dd;
+  background: #f5d1e0;
   accent-color: var(--accent);
 }
-progress::-webkit-progress-bar { background: #e6d9dd; border-radius: 1rem; }
+progress::-webkit-progress-bar { background: #f5d1e0; border-radius: 1rem; }
 progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
 progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .source { color: inherit; text-underline-offset: .25em; }
