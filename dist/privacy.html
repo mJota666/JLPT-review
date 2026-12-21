@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Quyền riêng tư khi gửi thông báo · JLPT Review</title>
+  <link rel="stylesheet" href="./library.css?v=sakura">
+  <style>
+    main{width:min(750px,94%);margin:5vh auto;padding:clamp(20px,5vw,52px);background:white;border:1px solid var(--line);border-radius:22px;font-size:17px;line-height:1.7}
+    h1,h2{line-height:1.25;letter-spacing:-.025em}
+    h1{font-size:clamp(28px,5vw,38px)}
+    h2{font-size:22px;margin:1.5em 0 .4em}
+    p{margin:.4em 0}
+    a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+  </style>
+</head>
+<body>
+<main>
+  <a href="./">Về JLPT Review</a>
+  <h1>Quyền riêng tư khi gửi thông báo</h1>
+  <p>JLPT Review gửi email cho người phụ trách lớp khi học viên nộp bài. Chỉ người quản lý tài khoản gửi cần kết nối Google. Học viên không cần cấp quyền Gmail.</p>
+  <h2>Ứng dụng dùng quyền Google nào?</h2>
+  <p>Ứng dụng xác nhận địa chỉ email của tài khoản gửi và dùng Gmail API để gửi thông báo thay mặt tài khoản đó. Ứng dụng không yêu cầu quyền đọc hộp thư, danh bạ hay tệp Google Drive.</p>
+  <h2>Ai nhận được thông tin gì?</h2>
+  <p>Thông báo gửi đến các địa chỉ do quản trị viên lớp chỉ định. Thư gồm tên đăng nhập học viên, tên bài, thời gian nộp, trạng thái chấm và đường dẫn vào lớp. Thư không chứa câu trả lời, điểm số hay nhận xét riêng.</p>
+  <p>Google và Amazon Web Services (AWS) xử lý dữ liệu để gửi thư. Khi Gmail chưa kết nối hoặc từ chối gửi, hệ thống có thể dùng Amazon SES hoặc SNS. JLPT Review không bán dữ liệu Google hoặc dùng dữ liệu này cho quảng cáo.</p>
+  <h2>Dữ liệu được lưu bao lâu?</h2>
+  <p>Địa chỉ gửi và thông tin cấp quyền Google được lưu mã hóa trong AWS Systems Manager Parameter Store cho đến khi quản trị viên xóa cấu hình. Hệ thống xóa thông báo chờ sau khi dịch vụ gửi thư chấp nhận. Bài nộp được lưu riêng trong lớp. Bản sao thư có thể còn trong hộp thư người gửi và người nhận cho đến khi họ xóa.</p>
+  <h2>Cách ngắt kết nối và yêu cầu xóa dữ liệu</h2>
+  <p>Chủ tài khoản gửi có thể mở <a href="https://myaccount.google.com/connections">các kết nối trong tài khoản Google</a>, chọn JLPT Review và thu hồi quyền. Thao tác này ngăn ứng dụng tiếp tục gửi qua Gmail. Để xóa cấu hình trên AWS, ngừng nhận thông báo hoặc yêu cầu xử lý dữ liệu cá nhân, hãy liên hệ giáo viên hoặc quản trị viên qua kênh liên lạc của lớp.</p>
+  <p>Việc sử dụng dữ liệu từ Google API tuân theo <a href="https://developers.google.com/terms/api-services-user-data-policy">Chính sách dữ liệu người dùng của Google API</a>, bao gồm yêu cầu về sử dụng có giới hạn.</p>
+</main>
+</body>
+</html>
