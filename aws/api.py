@@ -13,10 +13,7 @@ db = boto3.client('dynamodb')
 table = os.environ['TABLE']
 encode = TypeSerializer().serialize
 decode = TypeDeserializer().deserialize
-# ponytail: one course assignment for the pilot. Resolve these IDs from validated class routes for more.
 roster = 'CLASS#n3'
-assignment = 'ASSIGN#01'
-work = roster + '#' + assignment
 
 
 class Invalid(Exception):
@@ -55,7 +52,7 @@ def guard(pk, sk, condition, values):
                                   ConditionExpression=condition, ExpressionAttributeValues=values)}
 
 
-def put(sk, **attributes):
+def put(work, sk, **attributes):
     return {'Put':dict(TableName=table, Item=fields(PK=work, SK=sk, **attributes),
                        ConditionExpression='attribute_not_exists(PK)')}
 
@@ -91,6 +88,27 @@ def unique(pairs):
     return dict(pairs)
 
 
+def overview(uid, teacher):
+    for task in listing(roster, 'ASSIGN#'):
+        number = task['SK'].split('#')[1]
+        partition = roster + '#' + task['SK']
+        item = dict(number=number, title=task.get('title','Ôn ngữ pháp'), version=task['quizVersion'],
+                    count=task.get('questionCount',40), manual=task.get('writingCount',10))
+        if teacher:
+            phases = [row['phase'] for row in listing(partition, 'STATE#')]
+            item.update(submitted=len(phases), pending=phases.count('PENDING'))
+        else:
+            state = read(partition, 'STATE#'+uid)
+            if not state and task['phase'] != 'OPEN':
+                continue
+            if state:
+                item['state'] = {k:v for k,v in state.items() if k not in ('PK','SK','releasedBy')}
+                if state['phase']=='RELEASED' and state['manualMax']:
+                    marks = read(partition,'REVIEW#'+uid).get('marks',{})
+                    item['feedback'] = any(m['feedback'].strip() for m in marks.values())
+        yield item
+
+
 def route(event):
     ctx = event['requestContext']
     claims = ctx['authorizer']['jwt']['claims']
@@ -103,6 +121,17 @@ def route(event):
     auth = guard(roster,'MEMBER#'+uid,'classRole = :r',{':r':encode(role)})
     path, method = event['rawPath'],ctx['http']['method']
     info = {'role':role,'name':user['displayName'],'uid':uid}
+    number = (event.get('queryStringParameters') or {}).get('assignment','01')
+    if number=='all' and (method,path)==('GET','/class'):
+        info['assignments'] = list(overview(uid,teacher))
+        return info
+    require(re.fullmatch('[0-9]{2,4}', number),400)
+    assignment = 'ASSIGN#'+number
+    work = roster + '#' + assignment
+    task = read(roster,assignment)
+    require(task,404)
+    info.update(number=number,title=task.get('title','Ôn ngữ pháp'))
+    quiz = task.get('quizPK','QUIZ#n3')
     if teacher and (method,path) == ('GET','/class'):
         states = {row['SK'][6:]:row for row in listing(work,'STATE#')}
         info['students'] = [dict(uid=row['SK'][7:], name=row['displayName'],
@@ -121,7 +150,6 @@ def route(event):
         require((method,path) in [('GET','/class'),('POST','/submit')],403)
         target = uid
 
-    task = read(roster,assignment)
     version = task['quizVersion']
     stateKey, workKey, reviewKey = 'STATE#'+target,'WORK#'+target,'REVIEW#'+target
     state = read(work,stateKey)
@@ -129,11 +157,11 @@ def route(event):
     require(teacher or state or task['phase']=='OPEN',403)
     saved = read(work,workKey) if state else {}
     require(not saved or saved['quizVersion']==version,409)
-    questions = read('QUIZ#n3',version+'#PROMPTS')['questions']
+    questions = read(quiz,version+'#PROMPTS')['questions']
     info.update(questions=questions, version=version)
     if not teacher and method=='GET' and not state:
         return info
-    rules = read('QUIZ#n3',version+'#KEY')['rules']
+    rules = read(quiz,version+'#KEY')['rules']
     now = datetime.now(timezone.utc).isoformat()
     if method=='POST':
         raw = event.get('body') or ''
@@ -151,10 +179,13 @@ def route(event):
                 saved = dict(quizVersion=version,answers=body['answers'],autoScores=scores,submittedAt=now,requestId=token)
                 state = dict(phase='PENDING',autoEarned=sum(scores.values()),autoMax=len(scores),
                              manualMax=len(rules)-len(scores),submittedAt=now)
+                if not state['manualMax']:
+                    state.update(phase='RELEASED',manualEarned=0,totalEarned=state['autoEarned'],releasedAt=now)
                 taskGuard = guard(roster,assignment,'phase = :s AND quizVersion = :v AND (attribute_not_exists(dueAt) OR dueAt >= :now)',
                                   {':s':encode('OPEN'),':v':encode(version),':now':encode(now)})
-                db.transact_write_items(TransactItems=[auth,taskGuard,put(workKey,**saved),put(stateKey,**state)])
+                db.transact_write_items(TransactItems=[auth,taskGuard,put(work,workKey,**saved),put(work,stateKey,**state)])
         else:
+            require(state['phase']=='PENDING' and state['manualMax'],409)
             require(set(body)=={'marks','revision','release'} and type(body['release']) is bool)
             marks, rev = body['marks'],body['revision']
             require(type(rev) is int and 0<=rev<100000 and isinstance(marks,dict))
@@ -164,7 +195,7 @@ def route(event):
                 require(isinstance(mark,dict) and set(mark)=={'points','feedback'})
                 require(type(mark['points']) is int and mark['points'] in (0,1))
                 require(isinstance(mark['feedback'],str) and len(mark['feedback'])<=500)
-            review = put(reviewKey,revision=rev+1,reviewer=uid,marks=marks,updatedAt=now)
+            review = put(work,reviewKey,revision=rev+1,reviewer=uid,marks=marks,updatedAt=now)
             if rev:
                 review['Put'].update(ConditionExpression='revision = :r',ExpressionAttributeValues={':r':encode(rev)})
             pending = {':p':encode('PENDING')}
@@ -183,7 +214,7 @@ def route(event):
     released = state['phase']=='RELEASED'
     info['solutions'] = {i:{'answer':rule['answer'],'why':rule['why']} for i,rule in rules.items()
                          if teacher or released or i in saved['autoScores']}
-    if teacher or released:
+    if (teacher or released) and state['manualMax']:
         review = read(work,reviewKey)
         info['marks'] = review.get('marks',{})
         if teacher:

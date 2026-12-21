@@ -45,6 +45,15 @@ def seed():
     bank = json.loads(subprocess.check_output(['node','-e',
         "const fs=require('node:fs'),vm=require('node:vm');console.log(JSON.stringify(vm.runInNewContext(fs.readFileSync('dist/n3-data.js','utf8')+';questions')))"]))
     assert len(bank)==40
+    prompts,rules = compile_questions(bank)
+    aws('dynamodb','transact-write-items',TransactItems=[
+        create('CLASS#n3','META',name='JLPT N3'),
+        create('CLASS#n3','ASSIGN#01',quizVersion='V#1',phase='OPEN'),
+        create('QUIZ#n3','V#1#PROMPTS',questions=prompts),
+        create('QUIZ#n3','V#1#KEY',rules=rules)])
+
+
+def compile_questions(bank):
     prompts,rules = [],{}
     for n,q in enumerate(bank,1):
         i = f'q{n:03}'
@@ -67,11 +76,28 @@ def seed():
             raise ValueError(kind)
         prompts.append(prompt)
         rules[i] = rule
-    aws('dynamodb','transact-write-items',TransactItems=[
-        create('CLASS#n3','META',name='JLPT N3'),
-        create('CLASS#n3','ASSIGN#01',quizVersion='V#1',phase='OPEN'),
-        create('QUIZ#n3','V#1#PROMPTS',questions=prompts),
-        create('QUIZ#n3','V#1#KEY',rules=rules)])
+    return prompts,rules
+
+
+def publish_choices(source):
+    connect()
+    writes = []
+    for task in json.loads(source.read_text(encoding='utf8')):
+        number, bank = task['number'], task['questions']
+        if not re.fullmatch('[0-9]{2,4}',number) or not task['title'].strip() or len(bank)!=10:
+            raise ValueError('Invalid assignment')
+        for q in bank:
+            if (q['type']!='choice' or not q['prompt'].strip() or not q['why'].strip()
+                    or len(q['choices'])!=4 or len(set(q['choices']))!=4 or q['answer'] not in q['choices']):
+                raise ValueError('Invalid question in assignment '+number)
+        prompts,rules = compile_questions(bank)
+        version = 'V#'+number+'-1'
+        writes.extend([
+            create('CLASS#n3','ASSIGN#'+number,quizVersion=version,phase='OPEN',
+                   title=task['title'],questionCount=len(prompts),writingCount=0),
+            create('QUIZ#n3',version+'#PROMPTS',questions=prompts),
+            create('QUIZ#n3',version+'#KEY',rules=rules)])
+    aws('dynamodb','transact-write-items',TransactItems=writes)
 
 
 def enroll(username,role):

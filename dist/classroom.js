@@ -8,7 +8,7 @@ const message = document.querySelector('#status');
 const logout = document.querySelector('#logout');
 const prefix = 'jlpt:class:';
 const labels = {choice:'Chọn đáp án đúng',fill:'Điền ngữ pháp',order:'Sắp xếp câu',write:'Đặt câu'};
-let token, dirty=false, studentData;
+let token, dirty=false;
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random = () => base64(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -23,7 +23,7 @@ async function begin() {
 }
 
 async function signOut() {
-  if ((dirty || (studentData && !studentData.state && sessionStorage.getItem(draftId(studentData)))) && !await confirmAction('Đăng xuất?', 'Bản nháp trong thẻ này và các thay đổi chưa lưu sẽ mất.', 'Đăng xuất')) return;
+  if ((dirty || Object.keys(sessionStorage).some(k=>k.startsWith(prefix) && k.includes(':n3:'))) && !await confirmAction('Đăng xuất?', 'Bản nháp trong thẻ này và các thay đổi chưa lưu sẽ mất.', 'Đăng xuất')) return;
   dirty=false;
   token = null;
   for (const key of Object.keys(sessionStorage)) if (key.startsWith(prefix)) sessionStorage.removeItem(key);
@@ -119,9 +119,9 @@ function button(text,fn,cls='secondary') {
   return b;
 }
 async function refresh() {
-  const data=await request('/class');
+  const data=await request('/class?assignment='+(history.state?.number||'all'));
   document.querySelector('#identity').textContent=data.name;
-  show(data,null,!!history.state?.lesson);
+  show(data);
 }
 function outcome(s) {
   if (!s) return 'Chưa nộp';
@@ -131,10 +131,10 @@ function points(s) {
   if (!s) return '—';
   return s.phase==='PENDING'?s.autoEarned+'/'+s.autoMax:s.totalEarned+'/'+(s.autoMax+s.manualMax);
 }
-function roster(students) {
+function roster({students,number,title}) {
   const reload=action('Làm mới',refresh);
   reload.prepend(icon('reload'));
-  const header=group('heading',group('',el('div','Ngữ pháp N3　/　Bài 1 & 2','eyebrow'),el('h1','Bài nộp của lớp')),reload);
+  const header=group('heading',group('',el('div','JLPT N3　/　'+lessonName(number),'eyebrow'),el('h1',title)),button('Về lớp',()=>history.back()),reload);
   const tabs=group('tabs');
   const search=el('input');
   search.type='search';
@@ -155,7 +155,7 @@ function roster(students) {
         const pending=s.state.phase==='PENDING';
         row.append(action(pending?'Chấm bài':'Xem bài',async()=>{
           app.inert=true;
-          try {show(await request('/review/'+s.uid),s.uid);} finally {app.inert=false;}
+          try {show(await request('/review/'+s.uid+'?assignment='+number),s.uid);} finally {app.inert=false;}
         },pending?'primary':'secondary'));
       }
       rows.append(row);
@@ -270,50 +270,71 @@ function feedback(data,q,edit,update) {
   return area;
 }
 function draftId(data) {
-  return prefix+data.uid+':n3:01:'+data.version;
+  return prefix+data.uid+':n3:'+data.number+':'+data.version;
 }
 function answered(q,value) {
   return q.parts ? value?.length===Object.keys(q.parts).length : !!value?.replace(/[\s、。,.]/gu,'');
 }
+function lessonName(number) {
+  return number==='01'?'Bài 1 & 2':'Bài '+Number(number);
+}
 function dashboard(data) {
-  const {questions,state}=data;
-  const released=state?.phase==='RELEASED';
-  const draft=state ? null : JSON.parse(sessionStorage.getItem(draftId(data))||'null');
-  const done=draft ? questions.filter(q=>answered(q,draft.answers[q.id])).length : 0;
-  const writing=questions.filter(q=>q.type==='write').length;
+  const teacher=data.role==='teacher';
   const reload=action('Cập nhật',refresh);
   reload.prepend(icon('reload'));
-  const head=group('heading',group('',el('div','Lớp học của bạn','eyebrow'),el('h1','JLPT N3')),reload);
-  const status=state?outcome(state):done?'Đang làm':'Chưa làm';
-  const badge=el('span',status,'badge '+(state?.phase||''));
-  const label=state?'Xem kết quả':done?'Làm tiếp':'Bắt đầu làm bài';
-  const link=button(label,()=>openLesson(false),'primary');
-  link.append(icon('right'));
-  const summary=group('assignment',group('spread',el('span','Bài tập · Bài 1 & 2','eyebrow'),badge),
-    el('h2','Ôn ngữ pháp'),el('p',questions.length+' câu hỏi · '+new Set(questions.map(q=>q.type)).size+' dạng bài','description'));
-  if (!state) {
-    const bar=el('progress');
-    bar.max=questions.length;
-    bar.value=done;
-    bar.setAttribute('aria-label','Tiến độ làm bài');
-    summary.append(group('progress-label',el('b',done+'/'+questions.length+' câu đã làm'),bar),
-      el('p',done?'Bản nháp đang lưu trong thẻ này.':'Nộp một lần. Xem ngay điểm '+(questions.length-writing)+' câu đầu. Giáo viên chấm '+writing+' câu viết.','note'));
-  } else {
-    const score=group('result-strip',group('',el('small',released?'Điểm chính thức':'Điểm tự động'),el('strong',points(state))));
-    score.append(group('',el('small','Đặt câu'),el('b',released?state.manualEarned+'/'+state.manualMax:'Chờ giáo viên chấm')));
-    summary.append(score);
+  const head=group('heading',group('',el('div',teacher?'Quản lý bài tập':'Lớp học của bạn','eyebrow'),el('h1','JLPT N3')),reload);
+  const list=group('task-list');
+  const total=data.assignments.length;
+  const completed=data.assignments.filter(a=>a.state).length;
+  const progress=group('class-progress',el('strong',teacher?total+' bài tập':completed+'/'+total+' bài đã nộp'));
+  if (!teacher) {
+    const meter=el('progress');
+    meter.max=total;
+    meter.value=completed;
+    meter.setAttribute('aria-label','Bài đã nộp');
+    progress.append(meter);
   }
-  const actions=group('dashboard-actions',link);
-  if (released) {
-    const n=questions.findIndex(q=>data.marks?.[q.id]?.feedback?.trim());
-    if (n>=0) actions.prepend(button('Xem nhận xét',()=>openLesson(true),'secondary'));
+  head.insertBefore(progress,reload);
+  for (const task of data.assignments) {
+    const {number,state}=task;
+    const draft=teacher||state?null:JSON.parse(sessionStorage.getItem(draftId({...task,uid:data.uid}))||'null');
+    const done=draft?.done??Object.values(draft?.answers||{}).filter(v=>v.length).length;
+    const label=teacher?'Xem bài nộp':state?'Xem kết quả':done?'Làm tiếp':'Làm bài';
+    const open=action(label,()=>openTask(number),'primary');
+    open.append(icon('right'));
+    open.setAttribute('aria-label',label+' · '+lessonName(number));
+    const art=group('task-art',el('span',lessonName(number)));
+    art.dataset.number=number;
+    const type=task.manual?'4 dạng bài':'Trắc nghiệm';
+    const body=group('assignment',el('h2',task.title),el('p',task.count+' câu · '+type,'description'));
+    const detail=group('task-detail');
+    if (teacher) {
+      detail.append(el('b',task.submitted+' bài nộp'));
+      if (task.pending) detail.append(el('span',task.pending+' chờ chấm','badge PENDING'));
+      else detail.append(el('span',task.manual?'Có tự luận':'Chấm tự động','note'));
+    } else if (state) {
+      detail.append(el('b',points(state)),el('span',outcome(state),'badge '+state.phase));
+    } else {
+      const meter=el('progress');
+      meter.max=task.count;
+      meter.value=done;
+      meter.setAttribute('aria-label',lessonName(number));
+      detail.append(el('span',done?done+'/'+task.count+' câu':'Chưa làm'),meter);
+    }
+    const actions=group('dashboard-actions',open);
+    if (task.feedback) actions.prepend(action('Xem nhận xét',()=>openTask(number,true),'secondary'));
+    body.append(detail,actions);
+    list.append(group('paper task',art,body));
   }
-  summary.append(actions);
-  app.append(group('dashboard',head,group('paper task',el('div','','task-art'),summary)));
-  function openLesson(notes) {
-    history.pushState({lesson:true},'','#bai-tap');
-    show(data,null,true,notes);
-  }
+  app.append(group('dashboard',head,list));
+}
+async function openTask(number,notes=false) {
+  app.inert=true;
+  try {
+    const data=await request('/class?assignment='+number);
+    history.pushState({number},'','#bai-'+number);
+    show(data,null,notes);
+  } finally {app.inert=false;}
 }
 function lesson(data,student,notes) {
   const {questions,state}=data;
@@ -330,7 +351,7 @@ function lesson(data,student,notes) {
     return edit&&q.type==='write'?'done':score?'done':'wrong';
   }
   const first=statusName=>questions.findIndex(q=>status(q)===statusName);
-  let current=state ? (student?indices('write')[0]:Math.max(0,first('wrong'))) : draft.current??0;
+  let current=state ? (student&&state.manualMax?indices('write')[0]:Math.max(0,first('wrong'))) : draft.current??0;
   if (notes) current=questions.findIndex(q=>data.marks?.[q.id]?.feedback?.trim());
   if (!Number.isInteger(current)||!questions[current]) current=0;
   if (edit && first('todo')>=0) current=first('todo');
@@ -338,8 +359,8 @@ function lesson(data,student,notes) {
   const open=button('Mục lục',()=>menu.showModal(),'secondary mobile');
   open.setAttribute('aria-haspopup','dialog');
   open.prepend(icon('grid'));
-  const head=group('heading',group('',el('div','JLPT N3　/　Bài 1 & 2','eyebrow'),
-    el('h1',student?data.name:state?'Kết quả của bạn':'Ôn ngữ pháp')),open);
+  const head=group('heading',group('',el('div','JLPT N3　/　'+lessonName(data.number),'eyebrow'),
+    el('h1',student?data.name:state?'Kết quả của bạn':data.title)),open);
   if (!student) {
     const back=button('Về lớp',()=>history.back(),'secondary');
     back.prepend(icon('left'));
@@ -388,7 +409,7 @@ function lesson(data,student,notes) {
     const summary=group('score',score,el('span',pending?'Điểm tự động':'Điểm chính thức'));
     if (!student && pending) summary.append(reload);
     if (pending) summary.append(el('span',edit?'Đang chấm phần đặt câu':'Chờ giáo viên chấm '+state.manualMax+' câu viết','badge PENDING'));
-    else summary.append(el('span','Đặt câu · '+state.manualEarned+'/'+state.manualMax));
+    else if (state.manualMax) summary.append(el('span','Đặt câu · '+state.manualEarned+'/'+state.manualMax));
     if (first('wrong')>=0) summary.append(button('Xem câu sai',()=>{
       const i=questions.findIndex((q,n)=>n>current&&status(q)==='wrong');
       go(i<0?first('wrong'):i);
@@ -416,7 +437,7 @@ function lesson(data,student,notes) {
     const value=edit?marked-state.autoMax:marked;
     const total=edit?state.manualMax:questions.length;
     if (!state) {
-      try {sessionStorage.setItem(draftKey,JSON.stringify({...draft,current}));}
+      try {sessionStorage.setItem(draftKey,JSON.stringify({...draft,current,done:marked}));}
       catch {hint.textContent='Không lưu được bản nháp. Giữ trang này mở.';}
     }
     const meter=el('progress');
@@ -502,17 +523,18 @@ function lesson(data,student,notes) {
     }
     if (release && !await confirmAction(edit?'Trả điểm cho '+data.name+'?':'Nộp bài ngay?',
       edit?'Học viên sẽ thấy điểm và nhận xét. Sau khi trả điểm, bạn không thể sửa.':
-      'Bạn đã làm đủ 40 câu. Sau khi nộp, bạn không thể sửa câu trả lời. Giáo viên sẽ chấm 10 câu đặt câu.',
+      `Bạn đã làm đủ ${questions.length} câu. Sau khi nộp, bạn không thể sửa câu trả lời. `+
+      (groups.includes('write')?'Giáo viên sẽ chấm phần đặt câu.':'Bạn sẽ nhận điểm ngay.'),
       edit?'Trả điểm':'Nộp bài')) return;
     app.inert=true;
     try {
       if (!state) {
-        const result=await request('/submit',{answers,requestId:draft.requestId,version:data.version});
+        const result=await request('/submit?assignment='+data.number,{answers,requestId:draft.requestId,version:data.version});
         sessionStorage.removeItem(draftKey);
-        show(result,null,true);
+        show(result);
       } else {
         const marks=Object.fromEntries(Object.entries(data.marks).filter(([,v])=>v.points!=null));
-        const result=await request('/review/'+student,{marks,release,revision:data.revision});
+        const result=await request('/review/'+student+'?assignment='+data.number,{marks,release,revision:data.revision});
         dirty=false;
         if (release) show(result,student);
         else {data.revision=result.revision;hint.textContent='Đã lưu bản nháp.';}
@@ -523,21 +545,22 @@ function lesson(data,student,notes) {
 }
 
 window.addEventListener('popstate',()=>{
-  if (studentData && token) show(studentData,null,!!history.state?.lesson);
+  if (dirty && history.state?.number) return;
+  if (dirty && !confirm('Nhận xét chưa lưu sẽ mất. Rời bài?')) {
+    history.forward();
+    return;
+  }
+  if (token) refresh().catch(error);
 });
 
-function show(data,student,inLesson=false,notes=false) {
+function show(data,student,notes=false) {
   dirty=false;
   desktop.onchange=null;
   menu.querySelector('.overview')?.remove();
   app.replaceChildren();
-  if (data.students) roster(data.students);
-  else if (student) lesson(data,student);
-  else {
-    studentData=data;
-    if (inLesson) lesson(data,null,notes);
-    else dashboard(data);
-  }
+  if (data.assignments) dashboard(data);
+  else if (data.students) roster(data);
+  else lesson(data,student,notes);
   window.scrollTo(0,0);
 }
 bind(document.querySelector('#login'),begin);

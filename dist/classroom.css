@@ -207,28 +207,42 @@ dialog p{margin:18px 0 24px}
  .brand{font-size:17px}.sheet{padding:14px}
  .top{gap:9px}.secondary,.primary{font-size:14px}
 }
-.dashboard{max-width:940px;margin:2vh auto}
-.task{display:grid;grid-template-columns:34% minmax(0,1fr);overflow:hidden}
-.task-art{background:#fff1dc url(fuji.svg) 80% center/cover no-repeat}
-.assignment{padding:clamp(24px,4vw,46px)}
-.assignment h2{margin:14px 0 6px;font-size:clamp(26px,3vw,34px)}
-.description,.result-strip small{color:var(--muted)}
-.dashboard-actions,.result-strip{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.dashboard-actions{margin-top:26px}
-.result-strip,.progress-label{margin-top:24px;border-top:1px solid var(--line);padding-top:22px}
-.result-strip>div{display:grid;gap:3px;flex:1}
-.result-strip>div+div{border-left:1px solid var(--line);padding-left:24px}
-.result-strip small{font-size:15px}
-.result-strip strong{font-size:28px;color:var(--green)}
-.progress-label progress{margin-bottom:10px}
+.map:has(.part:only-child){display:none}
+.heading .class-progress{flex:0 0 auto;min-width:0;margin-right:16px;color:var(--green)}
+.class-progress progress{margin:7px 0 0;width:145px}
+.task-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,305px),1fr));gap:20px}
+.task{display:flex;flex-direction:column;overflow:hidden;border-radius:18px}
+.task-art{display:flex;align-items:center;justify-content:space-between;background:#ffecd5;color:#79422a;font-size:23px;font-weight:700;padding-left:22px}
+.task-art:after{content:"";width:180px;height:80px;background:url(assignments.svg) 0 var(--y,0)}
+.task-art[data-number="03"]{--y:-80px;background:#dcf0f7;color:#285873}
+.task-art[data-number="04"]{--y:-160px;background:#daf1e5;color:#195b50}
+.task-art[data-number="05"]{--y:-240px;background:#eee7f9;color:#624c80}
+.task-art[data-number="06"]{--y:-320px;background:#fce3db;color:#8d452d}
+.task-art[data-number="07"]{--y:-400px;background:#eaf1ce;color:#415e32}
+.assignment{padding:18px 21px 20px;flex:1;display:flex;flex-direction:column}
+.assignment h2{font-size:21px;letter-spacing:-.025em;text-wrap:balance}
+.description{margin:5px 0 12px}
+.description,.task-detail{color:var(--muted);font-size:15px}
+.task-detail,.dashboard-actions{display:flex;align-items:center;gap:10px}
+.task-detail{justify-content:space-between;min-height:30px;margin-top:auto}
+.task-detail progress{margin:0;width:45%}
+.task-detail b{font-size:18px;color:var(--green)}
+.task-detail .note{margin:0}
+.dashboard-actions{margin-top:14px;flex-wrap:wrap}
+.dashboard-actions button{flex:1;white-space:nowrap;font-size:15px;padding:9px;min-height:44px;gap:6px}
+@media(min-width:901px) and (max-height:800px){
+ .task-list{gap:14px}
+ .assignment{padding:12px 18px 15px}
+ .dashboard-actions{margin-top:9px}
+ .description{margin-bottom:7px}
+}
 @media(max-width:680px){
- .task{display:block}
- .task-art{height:130px;background-position:79% 47%}
- .dashboard-actions>*{width:100%}
- .assignment{padding:22px}
- .dashboard .heading>.secondary:not(.mobile){border:1px solid var(--line);background:#fff;padding:7px 12px}
+ .dashboard .heading{display:grid;grid-template-columns:1fr auto;gap:12px}
+ .dashboard .heading>.secondary:not(.mobile){border:1px solid var(--line);background:#fff;padding:7px 12px;grid-area:1/2}
  .dashboard .heading h1{font-size:28px}
- .dashboard{margin-top:4px}
- .result-strip>div+div{padding-left:14px}
+ .heading .class-progress{grid-column:1/-1;margin:0;font-size:14px;display:flex;align-items:center;gap:12px}
+ .class-progress progress{flex:1;margin:0}
+ .task-list{gap:14px}
+ .assignment{padding:15px 17px 17px}
  .score .secondary{padding:6px 10px;min-height:38px}
 }

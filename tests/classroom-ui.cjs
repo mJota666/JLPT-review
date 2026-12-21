@@ -22,6 +22,10 @@ page.setDefaultTimeout(3000);
    r.answers[k]=q.parts?q.parts.map((p,i)=>String(i)):q.choices?'0':q.answer;
  });
  const t={name:'teacher01',role:'teacher',students:[{name:'student01',uid:'test-s',state},{name:'student02',uid:'test2',state:{...state,phase:'RELEASED',totalEarned:37}},{name:'student03'},{name:'student04'},{name:'student05'}]};
+ const tasks=[{number:'01',title:'Ôn ngữ pháp',manual:10,count:40,version:s.version},
+   ...["Thời điểm và trình tự","Mục đích và nỗ lực","Suy đoán và truyền đạt","Điều kiện và nhượng bộ","Nguyên nhân và kết quả"].map((title,i)=>({
+     number:'0'+(i+3),title,manual:0,count:10,version:'V#0'+(i+3)+'-1'}))];
+ const results={};
  let record=s;
 
  await page.addInitScript(()=>sessionStorage.setItem('jlpt:class:login',JSON.stringify({state:'demo',verifier:'demo'})));
@@ -31,13 +35,31 @@ page.setDefaultTimeout(3000);
    const req=route.request(),key=new URL(req.url()).pathname;
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
 
-   if(key==='/class')return route.fulfill({json:record});
-   if(key==='/submit') {assert.equal(Object.keys(req.postDataJSON().answers).length,40);return route.fulfill({json:r})}
+   const number=new URL(req.url()).searchParams.get('assignment');
+   if(number==='all')return route.fulfill({json:{name:record.name,role:record.role,uid:record.uid,
+     assignments:tasks.map(task=>({...task,...(record===t?{submitted:task.manual?2:0,pending:task.manual?1:0}:
+       task.manual?{state:record.state,feedback:record.state?.phase==='RELEASED'}:{state:results[task.number]?.state})}))}});
+   const task=tasks.find(task=>task.number===number);
+   assert.ok(task);
+   if(key==='/class'){
+     const detail=task.manual||record===t?record:results[number]||{...s,questions:qs.slice(0,10)};
+     return route.fulfill({json:{...detail,...task}});
+   }
+   if(key==='/submit'&&!task.manual){
+     const {answers,version}=req.postDataJSON();
+     assert.equal(version,task.version);
+     assert.equal(Object.keys(answers).length,10);
+     results[number]={...s,...task,questions:qs.slice(0,10),answers,solutions:r.solutions,
+       scores:Object.fromEntries(Object.keys(answers).map(k=>[k,1])),
+       state:{phase:'RELEASED',autoEarned:10,totalEarned:10,manualMax:0,autoMax:10}};
+     return route.fulfill({json:results[number]});
+   }
+   if(key==='/submit') {assert.equal(Object.keys(req.postDataJSON().answers).length,40);return route.fulfill({json:{...r,...task}})}
    if(req.method()==='POST'){
       const b=req.postDataJSON();r.revision++;r.marks=b.marks;
       if(b.release){assert.equal(Object.keys(r.marks).length,10);r.state={...state,phase:'RELEASED',totalEarned:36,manualEarned:10}}
    }
-   return route.fulfill({json:r});
+   return route.fulfill({json:{...r,...task}});
  });
  const start=async data=>{
    record=data;
@@ -67,6 +89,26 @@ page.setDefaultTimeout(3000);
  assert.equal(new URL(page.url()).searchParams.get('redirect_uri'),base+'classroom.html');
 
  await start(s);
+ assert.equal(await page.locator('.task').count(),6);
+ const openTask=async n=>{
+   await page.getByRole('button',{name:'Làm bài · Bài '+n,exact:true}).click();
+   await page.waitForSelector('.editor');
+ };
+ const back=async()=>{await page.goBack();await page.waitForSelector('.dashboard')};
+ await openTask(3);
+ await click('.answers label');
+ await back();
+ await openTask(4);
+ assert.equal(await page.locator('.answers input:checked').count(),0);
+ await back();
+ await page.getByRole('button',{name:'Làm tiếp · Bài 3'}).click();
+ await page.waitForSelector('.answers input:checked');
+ for(let i=1;i<10;i++){await click('.controls .primary');await click('.answers label')}
+ await click('.commands .primary');await click('#confirm .primary');
+ await page.waitForSelector('.score');
+ assert.equal(await page.locator('.score strong').textContent(),'10/10');
+ await back();
+ for(const n of [5,6,7]){await openTask(n);await back()}
  assert.equal(await page.locator('.editor').count(),0);
  assert.equal(await page.locator('.library').isVisible(),false);
  await click('.dashboard-actions .primary');
@@ -76,7 +118,7 @@ page.setDefaultTimeout(3000);
  assert.equal(await page.locator('.answers input:checked').count(),1);
  await page.getByText('Về lớp',{exact:true}).click();
  await page.waitForSelector('.dashboard');
- assert.equal(await page.locator('.dashboard-actions .primary').textContent(),'Làm tiếp');
+ assert.equal(await page.locator('.dashboard-actions .primary').first().textContent(),'Làm tiếp');
  await click('.dashboard-actions .primary');
  assert.equal(await page.locator('.answers input:checked').count(),1);
  await w(390);
@@ -84,6 +126,7 @@ page.setDefaultTimeout(3000);
  await click('.bank button');await click('.line button');
  await w(1360);
  await start(t);
+ await click('.dashboard-actions .primary');
  await click('.student .primary');await page.waitForSelector('.grade');
 
  await click('.grade button:nth-of-type(2)');
@@ -119,6 +162,7 @@ for (const size of [320,375,768,920,1360]) {
  }
  await start(r);
  await click('.dashboard-actions .primary');
+ await page.waitForSelector('.score');
 }
 await page.goBack();
 await page.waitForSelector('.dashboard');
