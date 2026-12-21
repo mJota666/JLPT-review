@@ -22,6 +22,14 @@ For a new class, set `JLPT_INITIAL_TEACHER` to the initial teacher username befo
 
 Teachers can edit assignments 03–07 with `GET` and `POST /assignment?assignment=03`. A revision check prevents conflicting edits. Changing a question creates a new quiz version for future submissions. Existing submissions keep their original prompts and grading rules. Title or lock changes preserve drafts. Locked assignments remain visible and return HTTP 423 on student reads and submissions.
 
+## Teacher submission email
+
+The pilot uses a separate standard SNS topic named `<stack-name>-submissions` in the same account and region. Create it before deployment, subscribe only the authorized teacher using the email protocol, and have the teacher confirm the subscription. Keep the address out of Git. Remove the subscription when changing teachers. SNS email works only while the subscription is confirmed.
+
+Each new submission transaction writes a temporary `MAIL#n3` item keyed by assignment and student. Replaying a submission or returning grades creates no extra item. A filtered keys-only DynamoDB stream invokes `aws/notify.py`. Its role can read and delete only notification items and publish only to this class topic. Messages contain the student's login name, lesson number, title and class URL. They exclude grades and answers.
+
+The worker deletes the item after SNS accepts the message. Stream delivery is at least once. A failure after publication but before deletion can cause a duplicate. Check the notification Lambda logs and remaining mail items after a prolonged outage. SNS acceptance does not prove inbox delivery. Run `python tests/notifications.py` for an offline check.
+
 ## What people see
 
 | Moment | Student | Teacher |

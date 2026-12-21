@@ -49,6 +49,28 @@ add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
     Role=sub('${Role.Arn}'), Runtime='python3.13', Handler='index.handler', MemorySize=256, Timeout=15,
     Environment={'Variables':{'TABLE':ref('Classroom'), 'POOL':ref('Pool')}},
     Code={'ZipFile':(here / 'api.py').read_text(encoding='utf8')})
+# Keep teacher subscriptions separate from deployments and out of source control.
+topic = sub('arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AWS::StackName}-submissions')
+resources['Classroom']['Properties']['StreamSpecification'] = {'StreamViewType':'KEYS_ONLY'}
+stream = sub('${Classroom.StreamArn}')
+add('NotifyLogs', 'Logs::LogGroup', LogGroupName=sub('/aws/lambda/${AWS::StackName}-notify'), RetentionInDays=7)
+add('NotifyRole', 'IAM::Role', AssumeRolePolicyDocument=resources['Role']['Properties']['AssumeRolePolicyDocument'],
+    Policies=[dict(PolicyName='SubmissionAlerts', PolicyDocument={'Version':'2012-10-17', 'Statement': [
+        dict(Effect='Allow', Action=['dynamodb:DescribeStream','dynamodb:GetShardIterator','dynamodb:GetRecords',
+                                     'dynamodb:ListStreams'], Resource=stream),
+        dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:DeleteItem'], Resource=sub('${Classroom.Arn}'),
+             Condition={'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['MAIL#n3']},
+                        'Null':{'dynamodb:LeadingKeys':'false'}}),
+        dict(Effect='Allow', Action='sns:Publish', Resource=topic),
+        dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${NotifyLogs.Arn}'))]})])
+add('Notify', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-notify'),
+    Role=sub('${NotifyRole.Arn}'), Runtime='python3.13', Handler='index.handler', Timeout=20,
+    Environment={'Variables':{'TABLE':ref('Classroom'),'TOPIC':topic,'CLASS_URL':page+'#n3'}},
+    Code={'ZipFile':(here / 'notify.py').read_text(encoding='utf8')})
+add('SubmissionStream', 'Lambda::EventSourceMapping', EventSourceArn=stream, FunctionName=ref('Notify'),
+    StartingPosition='TRIM_HORIZON', BatchSize=1,
+    FilterCriteria={'Filters':[{'Pattern':json.dumps({'dynamodb':{'Keys':{'PK':{'S':['MAIL#n3']}}}})}]})
+
 add('Api', 'ApiGatewayV2::Api', ProtocolType='HTTP', Name=ref('AWS::StackName'),
     CorsConfiguration=dict(AllowOrigins=[site], AllowHeaders=['authorization','content-type'],
                            AllowMethods=['GET','POST'], MaxAge=300))

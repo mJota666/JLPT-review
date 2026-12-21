@@ -291,7 +291,9 @@ def route(event):
                     state.update(phase='RELEASED',manualEarned=0,totalEarned=state['autoEarned'],releasedAt=now)
                 taskGuard = guard(roster,assignment,'phase = :s AND quizVersion = :v AND (attribute_not_exists(dueAt) OR dueAt >= :now)',
                                   {':s':encode('OPEN'),':v':encode(version),':now':encode(now)})
-                db.transact_write_items(TransactItems=[auth,taskGuard,put(work,workKey,**saved),put(work,stateKey,**state)])
+                lesson = 'Bài 1 & 2' if number=='01' else 'Bài '+str(int(number))
+                notice = put('MAIL#n3',number+'#'+uid,student=user['displayName'],lesson=lesson,title=info['title'])
+                db.transact_write_items(TransactItems=[auth,taskGuard,put(work,workKey,**saved),put(work,stateKey,**state),notice])
         else:
             require(state['phase']=='PENDING' and state['manualMax'],409)
             require(set(body)=={'marks','revision','release'} and type(body['release']) is bool)
