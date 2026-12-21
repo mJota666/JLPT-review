@@ -1,8 +1,8 @@
 .kanji-player {
-  --cream: #ffe6f0;
-  --shell: #fff9fb;
+  --cream: #f5edeb;
+  --shell: #fffdfb;
   --pink: #f8cbd6;
-  --orange: #ffbfd2;
+  --orange: #e8c2c7;
   --berry: #91354b;
   --outline: #ad5267;
   --japanese: "Yu Gothic", "Meiryo", "Hiragino Kaku Gothic ProN", "Noto Sans CJK JP", sans-serif;
@@ -266,11 +266,11 @@
 .vocab-table th, .vocab-table td { padding: .28em .63em; overflow-wrap: anywhere; }
 .vocab-table td {
   border-bottom: 1px solid #bd949b66;
-  background: #fff8fb;
+  background: #fffbfa;
   font-size: clamp(1rem, 1.8vw, 1.45rem);
   line-height: 1.3;
 }
-.vocab-table tr:nth-child(odd) td { background: #fdecf3; }
+.vocab-table tr:nth-child(odd) td { background: #faf3f3; }
 .vocab-table .vocab-word { font-size: clamp(1.35rem, 3vw, 2.55rem); font-weight: 750; }
 .vocab-table .vocab-kana { font-size: clamp(1.15rem, 2.45vw, 2.12rem); font-weight: 650; }
 .vocab-table thead th { background: #672437; color: #fff6ef; }
