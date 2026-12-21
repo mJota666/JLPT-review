@@ -7,10 +7,10 @@
 }
 
 :root {
-  --ink: #17231c;
-  --paper: #f4f0e4;
-  --red: #af392a;
-  --green: #1d5b45;
+  --ink: #412637;
+  --paper: #fff3f7;
+  --red: #993357;
+  --accent: #ac3569;
   --yellow: #f0b84b;
   --line: rgba(23, 35, 28, .18);
 }
@@ -60,8 +60,8 @@ button:focus-visible, a:focus-visible { outline: 3px solid var(--yellow); outlin
   z-index: -1;
 }
 
-.slide:nth-child(3n + 2) { background-color: #e8efe8; }
-.slide:nth-child(3n) { background-color: #efe5dc; }
+.slide:nth-child(3n + 2) { background-color: #fce7f1; }
+.slide:nth-child(3n) { background-color: #ffe5e7; }
 
 .eyebrow {
   margin: 0 0 1rem;
@@ -124,7 +124,7 @@ p { max-width: 65ch; font-size: clamp(1rem, 1.5vw, 1.35rem); line-height: 1.6; }
   margin: .4rem 0 .8rem;
   padding: .35rem .6rem;
   color: white;
-  background: var(--green);
+  background: var(--accent);
   font-weight: 800;
 }
 .slide p.jp, .quiz-option {
@@ -162,7 +162,7 @@ span.jp { font-size: 1.18em; }
 }
 .sentence:last-child { border-bottom: 1px solid var(--line); }
 .sentence p { margin: .2rem 0; }
-.role { color: var(--green); font-size: .78em; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.role { color: var(--accent); font-size: .78em; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
 
 .flow {
   display: grid;
@@ -175,7 +175,7 @@ span.jp { font-size: 1.18em; }
 
 .practice { margin: 0; padding-inline-start: 1.65rem; width: min(100%, 64rem); }
 .practice li { padding: .55rem 0 .55rem .35rem; border-bottom: 1px solid var(--line); }
-.practice li::marker { font-weight: 700; color: var(--green); }
+.practice li::marker { font-weight: 700; color: var(--accent); }
 .practice p { margin: 0; max-width: none; }
 .slide .practice p.jp { font-size: clamp(1.35rem, 2.2vw, 2.3rem); }
 .grammar-summary { width: min(100%, 72rem); border-collapse: collapse; table-layout: fixed; }
@@ -201,7 +201,7 @@ span.jp { font-size: 1.18em; }
   transition: transform .2s, background .2s, color .2s;
 }
 .quiz-option:hover { transform: translateX(.45rem); }
-.quiz-option.correct { color: white; background: var(--green); }
+.quiz-option.correct { color: white; background: #1d5b45; }
 .quiz-option.wrong { color: white; background: var(--red); }
 .quiz-result { min-height: 1.8rem; font-weight: 800; }
 
@@ -214,21 +214,21 @@ span.jp { font-size: 1.18em; }
   background: var(--paper);
 }
 .player-header { justify-content: space-between; border-bottom: 1px solid var(--line); }
-.player-header a { color: var(--green); font-weight: 700; text-underline-offset: .22em; }
+.player-header a { color: var(--accent); font-weight: 700; text-underline-offset: .22em; }
 .player-header span { text-align: right; }
 .controls { border-top: 1px solid var(--line); }
 .nav-btn {
   min-width: 5rem;
   min-height: 2.75rem;
   padding: .45rem .8rem;
-  border: 1px solid var(--green);
+  border: 1px solid var(--accent);
   border-radius: .4rem;
-  color: var(--green);
+  color: var(--accent);
   background: transparent;
   font-weight: 700;
   cursor: pointer;
 }
-.nav-btn:last-child { color: white; background: var(--green); }
+.nav-btn:last-child { color: white; background: var(--accent); }
 .nav-btn:disabled { opacity: .45; cursor: default; }
 .progress-group { flex: 1; display: grid; gap: .3rem; }
 .counter { font-size: .875rem; text-align: center; font-variant-numeric: tabular-nums; }
@@ -238,12 +238,12 @@ progress {
   appearance: none;
   border: 0;
   border-radius: 1rem;
-  background: #d9dcd1;
-  accent-color: var(--green);
+  background: #f5d1e0;
+  accent-color: var(--accent);
 }
-progress::-webkit-progress-bar { background: #d9dcd1; border-radius: 1rem; }
-progress::-webkit-progress-value { background: var(--green); border-radius: 1rem; }
-progress::-moz-progress-bar { background: var(--green); border-radius: 1rem; }
+progress::-webkit-progress-bar { background: #f5d1e0; border-radius: 1rem; }
+progress::-webkit-progress-value { background: var(--accent); border-radius: 1rem; }
+progress::-moz-progress-bar { background: var(--accent); border-radius: 1rem; }
 .source { color: inherit; text-underline-offset: .25em; }
 
 @media (max-width: 760px) {
