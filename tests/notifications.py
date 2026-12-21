@@ -2,7 +2,19 @@
 import os
 import runpy
 import sys
+from contextlib import redirect_stdout
+from fnmatch import fnmatchcase
+from io import StringIO
 from unittest.mock import Mock, patch
+
+with redirect_stdout(StringIO()):
+    policy = runpy.run_path('aws/pilot.py')['mail_policy']
+for address in ('sender@example.org','one@example.org','two@example.org'):
+    assert fnmatchcase('identity/'+address,policy['Resource']['Fn::Sub'].split(':')[-1])
+conditions = policy['Condition']
+assert conditions['StringEquals']['ses:FromAddress']=={'Ref':'MailFrom'}
+assert conditions['ForAllValues:StringEquals']['ses:Recipients']=={'Fn::Split':[',',{'Ref':'MailTo'}]}
+assert conditions['Null']['ses:Recipients']=='false'
 
 db, sns = Mock(), Mock()
 with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), \

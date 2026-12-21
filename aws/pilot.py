@@ -5,6 +5,7 @@ from pathlib import Path
 
 here = Path(__file__).parent
 stack = json.loads((here / 'classroom.json').read_text())
+stack.setdefault('Metadata',{}).setdefault('AWSToolsMetrics',{})['AWSAgentToolkit']='aws-cloudformation@3'
 resources = stack['Resources']
 site = 'https://mjota666.github.io'
 page = site + '/JLPT-review/classroom.html'
@@ -57,8 +58,9 @@ stack['Parameters'].update(MailFrom=dict(Type='String',Default='',NoEcho=True),
 stack['Conditions']['EmailEnabled'] = {'Fn::And':[
     {'Fn::Not':[{'Fn::Equals':[ref(key),'']}]} for key in ('MailFrom','MailTo')]}
 mail_policy = dict(Effect='Allow',Action='ses:SendEmail',
-    Resource=sub('arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailFrom}'),
-    Condition={'ForAllValues:StringEquals':{'ses:Recipients':{'Fn::Split':[',',ref('MailTo')]}},
+    Resource=sub('arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/*'),
+    Condition={'StringEquals':{'ses:FromAddress':ref('MailFrom')},
+               'ForAllValues:StringEquals':{'ses:Recipients':{'Fn::Split':[',',ref('MailTo')]}},
                'Null':{'ses:Recipients':'false'}})
 image = b64encode((here / 'email-header.jpg').read_bytes()).decode('ascii')
 worker = (here / 'notify.py').read_text(encoding='utf8').replace("b64decode('')",f"b64decode('{image}')")
@@ -75,6 +77,9 @@ add('NotifyRole', 'IAM::Role', AssumeRolePolicyDocument=resources['Role']['Prope
         dict(Effect='Allow', Action='sns:Publish', Resource=topic),
         {'Fn::If':['EmailEnabled',mail_policy,ref('AWS::NoValue')]},
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${NotifyLogs.Arn}'))]})])
+resources['NotifyRole']['Metadata'] = {'com.aws.cloudformation.Context':{
+    'why':'SES sandbox checks recipient identities as well as the sender.',
+    'must':['Restrict From to MailFrom and every recipient, including BCC, to MailTo.']}}
 add('Notify', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-notify'),
     Role=sub('${NotifyRole.Arn}'), Runtime='python3.13', Handler='index.handler', Timeout=20,
     Environment={'Variables':{'TABLE':ref('Classroom'),'TOPIC':topic,'CLASS_URL':page+'#n3',
