@@ -26,9 +26,11 @@ Teachers can edit assignments 03–07 with `GET` and `POST /assignment?assignmen
 
 The pilot uses a separate standard SNS topic named `<stack-name>-submissions` in the same account and region. Create it before deployment, subscribe only the authorized teacher using the email protocol, and have the teacher confirm the subscription. Keep the address out of Git. Remove the subscription when changing teachers. SNS email works only while the subscription is confirmed.
 
-Each new submission transaction writes a temporary `MAIL#n3` item keyed by assignment and student. Replaying a submission or returning grades creates no extra item. A filtered keys-only DynamoDB stream invokes `aws/notify.py`. Its role can read and delete only notification items and publish only to this class topic. Messages contain the student's login name, lesson number, title and class URL. They exclude grades and answers.
+For branded email, pass `MailFrom` and `MailTo` to CloudFormation. Use a verified SES sender and a comma-separated list of authorized recipients without spaces. The SES sandbox requires verification of all addresses in the stack region. Keep recipients in sync with the SNS fallback, including when a teacher leaves. SES sends to BCC. If either parameter is empty, or SES rejects or throttles the message, the worker uses the plain SNS notification. The subscription link in SNS messages controls SNS only.
 
-The worker deletes the item after SNS accepts the message. Stream delivery is at least once. A failure after publication but before deletion can cause a duplicate. Check the notification Lambda logs and remaining mail items after a prolonged outage. SNS acceptance does not prove inbox delivery. Run `python tests/notifications.py` for an offline check.
+Each submission transaction writes one temporary `MAIL#n3` item. Replaying the request or returning grades creates no extra item. The filtered stream invokes `aws/notify.py`. The email includes the student login name, lesson, submission time in Vietnam, grading status and a classroom link. It excludes grades and answers. The stack embeds `email-header.jpg` in the worker for inline display.
+
+The worker deletes the item after SES or SNS accepts the message. A failure between sending and deletion can cause a duplicate. Check notification Lambda logs and remaining mail items after prolonged outages. Acceptance does not prove inbox delivery. Run `python tests/notifications.py` for an offline check.
 
 ## What people see
 

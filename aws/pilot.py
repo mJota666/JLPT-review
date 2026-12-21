@@ -1,5 +1,6 @@
 """Build the pilot stack locally. Contains no credentials or student data."""
 import json
+from base64 import b64encode
 from pathlib import Path
 
 here = Path(__file__).parent
@@ -51,6 +52,16 @@ add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
     Code={'ZipFile':(here / 'api.py').read_text(encoding='utf8')})
 # Keep teacher subscriptions separate from deployments and out of source control.
 topic = sub('arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:${AWS::StackName}-submissions')
+stack['Parameters'].update(MailFrom=dict(Type='String',Default='',NoEcho=True),
+                           MailTo=dict(Type='String',Default='',NoEcho=True))
+stack['Conditions']['EmailEnabled'] = {'Fn::And':[
+    {'Fn::Not':[{'Fn::Equals':[ref(key),'']}]} for key in ('MailFrom','MailTo')]}
+mail_policy = dict(Effect='Allow',Action='ses:SendEmail',
+    Resource=sub('arn:${AWS::Partition}:ses:${AWS::Region}:${AWS::AccountId}:identity/${MailFrom}'),
+    Condition={'ForAllValues:StringEquals':{'ses:Recipients':{'Fn::Split':[',',ref('MailTo')]}},
+               'Null':{'ses:Recipients':'false'}})
+image = b64encode((here / 'email-header.jpg').read_bytes()).decode('ascii')
+worker = (here / 'notify.py').read_text(encoding='utf8').replace("b64decode('')",f"b64decode('{image}')")
 resources['Classroom']['Properties']['StreamSpecification'] = {'StreamViewType':'KEYS_ONLY'}
 stream = sub('${Classroom.StreamArn}')
 add('NotifyLogs', 'Logs::LogGroup', LogGroupName=sub('/aws/lambda/${AWS::StackName}-notify'), RetentionInDays=7)
@@ -62,11 +73,13 @@ add('NotifyRole', 'IAM::Role', AssumeRolePolicyDocument=resources['Role']['Prope
              Condition={'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['MAIL#n3']},
                         'Null':{'dynamodb:LeadingKeys':'false'}}),
         dict(Effect='Allow', Action='sns:Publish', Resource=topic),
+        {'Fn::If':['EmailEnabled',mail_policy,ref('AWS::NoValue')]},
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${NotifyLogs.Arn}'))]})])
 add('Notify', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-notify'),
     Role=sub('${NotifyRole.Arn}'), Runtime='python3.13', Handler='index.handler', Timeout=20,
-    Environment={'Variables':{'TABLE':ref('Classroom'),'TOPIC':topic,'CLASS_URL':page+'#n3'}},
-    Code={'ZipFile':(here / 'notify.py').read_text(encoding='utf8')})
+    Environment={'Variables':{'TABLE':ref('Classroom'),'TOPIC':topic,'CLASS_URL':page+'#n3',
+                              'MAIL_FROM':{'Fn::If':['EmailEnabled',ref('MailFrom'),'']},'MAIL_TO':ref('MailTo')}},
+    Code={'ZipFile':worker})
 add('SubmissionStream', 'Lambda::EventSourceMapping', EventSourceArn=stream, FunctionName=ref('Notify'),
     StartingPosition='TRIM_HORIZON', BatchSize=1,
     FilterCriteria={'Filters':[{'Pattern':json.dumps({'dynamodb':{'Keys':{'PK':{'S':['MAIL#n3']}}}})}]})
@@ -95,4 +108,4 @@ resources['Stage']['DependsOn'] = [*routes,'Invoke']
 for k,v in dict(PoolId=ref('Pool'), ClientId=ref('Client'), ApiUrl=sub('${Api.ApiEndpoint}'),
                 LoginUrl=sub('https://${Login}.auth.${AWS::Region}.amazoncognito.com')).items():
     stack['Outputs'][k] = {'Value':v}
-print(json.dumps(stack))
+print(json.dumps(stack,separators=(',',':')))

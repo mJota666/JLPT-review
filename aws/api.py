@@ -292,7 +292,8 @@ def route(event):
                 taskGuard = guard(roster,assignment,'phase = :s AND quizVersion = :v AND (attribute_not_exists(dueAt) OR dueAt >= :now)',
                                   {':s':encode('OPEN'),':v':encode(version),':now':encode(now)})
                 lesson = 'Bài 1 & 2' if number=='01' else 'Bài '+str(int(number))
-                notice = put('MAIL#n3',number+'#'+uid,student=user['displayName'],lesson=lesson,title=info['title'])
+                notice = put('MAIL#n3',number+'#'+uid,student=user['displayName'],lesson=lesson,title=info['title'],
+                             submittedAt=now,phase=state['phase'])
                 db.transact_write_items(TransactItems=[auth,taskGuard,put(work,workKey,**saved),put(work,stateKey,**state),notice])
         else:
             require(state['phase']=='PENDING' and state['manualMax'],409)

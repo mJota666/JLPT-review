@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 db, sns = Mock(), Mock()
 with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), \
-     patch.dict(os.environ, TABLE='local', TOPIC='test', CLASS_URL='https://example.org/classroom'), \
+     patch.dict(os.environ, TABLE='local', TOPIC='test', CLASS_URL='https://example.org/classroom', MAIL_FROM=''), \
      patch('time.sleep'):
     send = runpy.run_path('aws/notify.py')['handler']
     key = {'PK':{'S':'MAIL#n3'},'SK':{'S':'03#student'}}
@@ -36,4 +36,26 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     db.get_item.return_value = {}
     send(event('INSERT'),None)
     sns.publish.assert_called_once()
+    ses = Mock()
+    ses.exceptions.MessageRejected = ValueError
+    ses.exceptions.TooManyRequestsException = TimeoutError
+    sys.modules['boto3'].client = {'dynamodb':db,'sns':sns,'sesv2':ses}.get
+    os.environ.update(MAIL_FROM='sender@example.org', MAIL_TO='one@example.org,two@example.org')
+    send = runpy.run_path('aws/notify.py')['handler']
+    db.get_item.return_value = {'Item':{k:{'S':v} for k,v in dict(student='learner',lesson='Bài 1 & 2',
+        title='<img src=bad>',phase='PENDING',submittedAt='2026-12-20T18:15:00+00:00',answers='private').items()}}
+    send(event('INSERT'),None)
+    message = ses.send_email.call_args.kwargs
+    assert message['Destination']=={'BccAddresses':['one@example.org','two@example.org']}
+    simple = message['Content']['Simple']
+    html = simple['Body']['Html']['Data']
+    assert '01:15 · 21/12/2026' in html and 'tự luận' in html
+    assert '&lt;img src=bad&gt;' in html and '<img src=bad>' not in html
+    assert 'Bài 1 &amp; 2' in html and 'private' not in str(message)
+    assert 'cid:'+simple['Attachments'][0]['ContentId'] in html
+    assert os.environ['CLASS_URL'] in simple['Body']['Text']['Data']
+    sns.publish.assert_called_once()
+    ses.send_email.side_effect = ValueError('unverified')
+    send(event('INSERT'),None)
+    assert sns.publish.call_count==2
 print('Notification privacy, failure retry and replay checks passed.')
