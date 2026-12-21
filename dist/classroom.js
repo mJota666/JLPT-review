@@ -246,15 +246,16 @@ function feedback(data,q,edit,update) {
   const text=q.parts?value.map(k=>q.parts[k]).join(''):q.choices?q.choices[value]:value;
   const mark=data.marks?.[id];
   const mine=group('response',el('b',edit?'Bài làm của học viên':'Câu trả lời','caption'),jp(text));
-  const area=group('review',mine);
   if (q.type!=='write') {
     const ok=data.scores[id]===1;
-    const reason=group('reason '+(ok?'good':'bad'),el('b',ok?'Đúng · 1/1':'Cần xem lại · 0/1'));
-    if (!ok) reason.append(jp(key.answer));
-    reason.append(el('p',key.why));
-    area.append(reason);
-    return area;
+    const verdict=el('strong',ok?'Đúng · 1/1':'Chưa đúng · 0/1','verdict '+(ok?'good':'bad'));
+    verdict.prepend(icon(ok?'check':'close'));
+    const answers=group(q.parts?'comparison sentences':'comparison',mine);
+    if (!ok) answers.append(group('response',el('b','Đáp án đúng','caption'),jp(key.answer)));
+    return group('review',group('answer-summary',answers,verdict),
+      group('reason',el('b','Giải thích'),el('p',key.why)));
   }
+  const area=group('review',mine);
   if (edit) {
     const scores=group('grade',el('b','Chấm điểm'));
     const comment=el('textarea');
@@ -274,8 +275,8 @@ function feedback(data,q,edit,update) {
     });
     comment.oninput=()=>{now().feedback=comment.value;update();};
     area.append(scores,comment);
-  } else if (mark) area.append(group('reason '+(mark.points?'good':'bad'),
-    el('b','Giáo viên · '+mark.points+'/1'),el('p',mark.feedback||'Không có nhận xét thêm.')));
+  } else if (mark) area.append(group('reason',
+    el('b','Giáo viên · '+mark.points+'/1','verdict '+(mark.points?'good':'bad')),el('p',mark.feedback||'Không có nhận xét thêm.')));
   else area.append(el('p','Giáo viên sẽ trả điểm và nhận xét sau.','guide'));
   if (key) {
     const details=el('details');

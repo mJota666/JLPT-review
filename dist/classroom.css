@@ -43,7 +43,8 @@ h2:focus{outline:0}
 .sheet{padding:clamp(26px,3vw,44px);display:flex;flex-direction:column;min-width:0;scroll-margin:15px}
 .tools{margin-bottom:17px}
 .counter{background:#fde5f0;padding:6px 13px;border-radius:9px;letter-spacing:.03em}
-.reading{display:flex;gap:9px;align-items:center;font-weight:600;font-size:14px;color:var(--muted);min-height:38px}
+.reading{display:flex;gap:9px;align-items:center;font-weight:600;font-size:14px;color:var(--muted);min-height:38px;border-radius:8px}
+.reading:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
 .reading:after{content:'';width:35px;height:21px;border-radius:20px;background:radial-gradient(circle at 10px,white 7px,transparent 8px),#a58c99}
 .reading[aria-pressed=true]:after{background:radial-gradient(circle at 25px,white 7px,transparent 8px),var(--accent)}
 .hide-readings rt{visibility:hidden}
@@ -66,10 +67,12 @@ rt{font-size:.46em;color:#765767}
 .controls .primary{min-width:148px}
 .prev{min-height:46px}
 .counter:focus{outline:none}
-.graded .question>.jp{margin:4px 0 10px;line-height:1.7}
+.graded .question>.jp{margin:16px 0 22px;line-height:1.85;color:inherit}
+.graded .gap{background:none;border-radius:0;border-color:#b2768d}
 .graded .guide{margin:8px 0 12px}
 .graded textarea{min-height:86px}
-.graded{padding:26px 32px}
+.graded{padding:26px 32px;color:#302a33;--muted:#645f6a}
+.graded rt,.graded .caption{color:var(--muted)}
 aside .controls{padding-top:12px;min-height:auto;margin-top:16px;gap:7px}
 aside .controls .primary{min-width:0;padding-inline:12px}
 aside .controls+.commands{margin-top:10px}
@@ -122,8 +125,20 @@ body:not(:has(.graded)) .done{color:var(--accent);background:#fde5ef}
 .score{padding:14px 24px;margin-bottom:20px;gap:20px;flex-wrap:wrap;color:var(--muted)}
 .score strong{font-size:26px;color:var(--accent)}
 .link{margin-left:auto;text-decoration:underline;text-underline-offset:4px}
-.reason,.response{padding:16px 20px;border-radius:14px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap}
-.response{background:#fff6f9;margin:18px 0}
+.review{margin-top:18px;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}
+.answer-summary,.review>.response{padding:16px 20px;background:#faf9fa;border:1px solid #e9e6e9;border-radius:14px}
+.answer-summary{display:flex;align-items:center;gap:16px}
+.comparison{display:flex;gap:16px;flex:1;min-width:0}
+.comparison .response{flex:1;min-width:0}
+.comparison.sentences{flex-direction:column}
+.comparison:not(.sentences) .response+.response{border-left:1px solid #dfdce1;padding-left:16px}
+.response .jp{font-size:clamp(22px,2vw,27px);line-height:1.5;margin-top:4px}
+.verdict{display:inline-flex;align-items:center;gap:6px;font-size:14px;padding:5px 12px;border-radius:24px;white-space:nowrap}
+.verdict.good{background:#e1f3ec;color:#146349}
+.verdict.bad{background:#fbe9e8;color:#993c3a}
+.verdict .icon{width:17px;height:17px;stroke-width:2.6}
+.reason{margin-top:20px}
+.reason p{margin-top:5px;color:#4a4550;font-size:17px;line-height:1.7}
 .grade{margin:20px 0 12px}
 .grade b{margin-right:auto}
 .grade button{min-height:40px}
@@ -192,7 +207,10 @@ dialog p{margin:18px 0 24px}
  .grade{gap:6px}
  .grade .secondary{padding:8px 12px}
  .jp{font-size:21px}
- .reason,.response{padding:12px}
+ .answer-summary,.review>.response{padding:14px}
+ .comparison{gap:10px}
+ .comparison:not(.sentences) .response+.response{padding-left:10px}
+ .reason p{font-size:16px}
  .guide{font-size:16px}
  .student{grid-template-columns:1fr auto;padding-inline:0}
  .person{gap:6px}
@@ -201,6 +219,10 @@ dialog p{margin:18px 0 24px}
  .student .badge{justify-self:end}
  .tab{padding:8px;font-size:14px}
  input[type=search]{max-width:none}
+}
+@media(max-width:680px),(min-width:901px) and (max-width:1060px){
+ .answer-summary{flex-direction:column-reverse;align-items:start;gap:12px}
+ .comparison{width:100%;flex:auto}
 }
 @media(max-width:370px){
  .heading h1{font-size:20px}.mobile .icon,.avatar{display:none}

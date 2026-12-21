@@ -133,6 +133,8 @@ page.setDefaultTimeout(3000);
  await click('.commands .primary');await click('#confirm .primary');
  await page.waitForSelector('.score');
  assert.equal(await page.locator('.score strong').textContent(),'10/10');
+ assert.match(await page.locator('.verdict.good').textContent(),/Đúng · 1\/1/);
+ assert.equal(await page.locator('.comparison .response').count(),1);
  await back();
  for(const n of [5,6,7]){await openTask(n);await back()}
  assert.equal(await page.locator('.editor').count(),0);
@@ -239,6 +241,9 @@ for(const [i,q] of qs.entries()){
 }
 await click('.commands button');await click('#confirm .primary');
 await page.waitForSelector('.score');
+assert.match(await page.locator('.verdict.bad').textContent(),/Chưa đúng · 0\/1/);
+assert.equal(await page.locator('.comparison .response + .response .jp').textContent(),bank[0].answer);
+assert.equal(await page.locator('.reason p').textContent(),bank[0].why);
 
 for (const size of [320,375,768,920,1360]) {
  await w(size);
