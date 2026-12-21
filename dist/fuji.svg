@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320">
 <defs>
- <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#e5cdd3"/><stop offset=".58" stop-color="#f8e6de"/><stop offset="1" stop-color="#e7bdb9"/></linearGradient>
- <linearGradient id="mount" x2=".25" y2="1"><stop stop-color="#48627c"/><stop offset="1" stop-color="#9ca5b2"/></linearGradient>
- <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#ebd6cf"/><stop offset=".5" stop-color="#b7c1cc"/><stop offset="1" stop-color="#7f93aa"/></linearGradient>
- <linearGradient id="wash"><stop stop-color="#f5e7e7"/><stop offset=".39" stop-color="#f5e7e7"/><stop offset=".56" stop-color="#f5e7e7" stop-opacity="0"/></linearGradient>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#efc4d1"/><stop offset=".58" stop-color="#f8e6de"/><stop offset="1" stop-color="#e7bdb9"/></linearGradient>
+ <linearGradient id="mount" x2=".25" y2="1"><stop stop-color="#655b79"/><stop offset="1" stop-color="#b797a8"/></linearGradient>
+ <linearGradient id="lake" x2="0" y2="1"><stop stop-color="#f5d3d8"/><stop offset=".5" stop-color="#b7c1cc"/><stop offset="1" stop-color="#7f93aa"/></linearGradient>
+ <linearGradient id="wash"><stop stop-color="#f9e0e6"/><stop offset=".39" stop-color="#f9e0e6"/><stop offset=".56" stop-color="#f9e0e6" stop-opacity="0"/></linearGradient>
  <path id="pine" d="M0 0l1-20-10 2 4-4-5 1 9-10-6 2 3-4-4 1 7-10-4 1 6-13 6 13-4-1 6 10-3-1 2 4-5-2 8 10-4-1 3 4-9-2L2 0Z"/>
  <g id="grove"><use href="#pine"/><use href="#pine" transform="translate(10 6) scale(.77)"/><use href="#pine" transform="translate(21 6) scale(1.16)"/><use href="#pine" transform="translate(31 5) scale(.9)"/><use href="#pine" transform="translate(42 8)"/></g>
  <g id="sakura"><path id="petal" d="M0 0Q-13-12-3-18L0-14 3-18Q13-11 0 0"/><use href="#petal" transform="rotate(72)"/><use href="#petal" transform="rotate(144)"/><use href="#petal" transform="rotate(216)"/><use href="#petal" transform="rotate(288)"/><circle r="4" fill="#b56978"/><path d="M0-7V7M-7-2L6 3M-5 5L6-4" stroke="#f3dabc" stroke-width="1.3"/></g>
@@ -11,7 +11,7 @@
  <filter id="grain"><feTurbulence baseFrequency=".54" numOctaves="3" stitchTiles="stitch"/></filter>
 </defs>
 <path fill="url(#sky)" d="M0 0h1200v320H0z"/>
-<circle cx="915" cy="120" r="77" fill="#d97e8d"/>
+<circle cx="915" cy="120" r="77" fill="#e07389"/>
 <path fill="#fff2ec" d="M438 85h166q15-15 34-9 10-8 29-2l27 7 55 4H438M844 96h89l20-6 61-3 22 6 72 3Zm1 23h203l-118-6-29 4zM486 148h250l-86-6-32-5-55 8z"/>
 <path d="M385 213Q584 182 706 102L745 74 757 75 766 72 785 75 793 74Q872 146 988 183L1081 220Z" fill="url(#mount)"/>
 <path fill="#304767" opacity=".62" d="M774 86l42 61 64 48-83-46 24 5-30-32-37 83 11-68-48 45 41-76-87 62 76-74z"/>
