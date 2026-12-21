@@ -16,7 +16,11 @@ To publish additional ten-question quizzes, pass a private JSON file path to `aw
 
 `aws/enroll.py` targets the pilot stack and imports the public N3 bank once. For first setup, create a private Windows directory at `%LOCALAPPDATA%\JLPT-Pilot` with inheritance disabled and access restricted to the current user before running it. Credential files contain username, initial password and sign-in URL. Keep them out of Git. Share each file privately with its intended user only. Temporary passwords expire after seven days and must be changed at first login. Recovery is administrator-only. Re-running enrollment does not reset existing logins.
 
-Only `teacher01` is bootstrapped by the setup script. Teachers use **Thêm học viên** on the class dashboard to call `POST /students` with a username and temporary password. Cognito suppresses invitations and requires a password change at first login. Copy details before closing, then send them privately. Passwords are never written to DynamoDB. Duplicate names cannot reset accounts. If membership creation fails after Cognito succeeds, an administrator must verify the account and reconcile its membership before sharing it.
+For a new class, set `JLPT_INITIAL_TEACHER` to the initial teacher username before setup. Without it, setup creates no accounts. Teachers use **Thêm học viên** on the class dashboard to call `POST /students` with a username and temporary password. Cognito suppresses invitations and requires a password change at first login. Copy details before closing, then send them privately. Passwords are never written to DynamoDB. Duplicate names cannot reset accounts. If membership creation fails after Cognito succeeds, an administrator must verify the account and reconcile its membership before sharing it.
+
+**Học viên** removes or restores student access with `POST /students` and a student ID and active flag. A removed member retains submissions but has no classroom access. Only teachers can list, remove, or restore students.
+
+Teachers can edit assignments 03–07 with `GET` and `POST /assignment?assignment=03`. A revision check prevents conflicting edits. Changing a question creates a new quiz version for future submissions. Existing submissions keep their original prompts and grading rules. Title or lock changes preserve drafts. Locked assignments remain visible and return HTTP 423 on student reads and submissions.
 
 ## What people see
 

@@ -61,6 +61,7 @@ add('Invoke', 'Lambda::Permission', FunctionName=ref('Function'), Action='lambda
     Principal='apigateway.amazonaws.com',
     SourceArn=sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))
 routes = {'ClassRoute':'GET /class', 'SubmitRoute':'POST /submit', 'EnrollRoute':'POST /students',
+          'EditRoute':'POST /assignment', 'EditorRoute':'GET /assignment',
           'ReadReviewRoute':'GET /review/{student}', 'GradeRoute':'POST /review/{student}'}
 for name, route in routes.items():
     add(name, 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey=route,

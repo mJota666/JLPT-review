@@ -26,6 +26,10 @@ page.setDefaultTimeout(3000);
    ...["Thời điểm và trình tự","Mục đích và nỗ lực","Suy đoán và truyền đạt","Điều kiện và nhượng bộ","Nguyên nhân và kết quả"].map((title,i)=>({
      number:'0'+(i+3),title,manual:0,count:10,version:'V#0'+(i+3)+'-1'}))];
  const results={};
+ const people=[{name:'test-student',uid:'test-s',active:true}];
+ const edits={};
+ for(const task of tasks.slice(1)) edits[task.number]={title:task.title,locked:false,revision:0,
+   questions:bank.slice(0,10).map(q=>({prompt:q.prompt,choices:q.choices,correct:q.choices.indexOf(q.answer),why:q.why}))};
  let record=s;
 
  await page.addInitScript(()=>sessionStorage.setItem('jlpt:class:login',JSON.stringify({state:'demo',verifier:'demo'})));
@@ -35,6 +39,11 @@ page.setDefaultTimeout(3000);
    const req=route.request(),key=new URL(req.url()).pathname;
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
 
+   if(key==='/students' && 'active' in req.postDataJSON()){
+     assert.equal(record.role,'teacher');
+     people[0].active=req.postDataJSON().active;
+     return route.fulfill({json:{active:people[0].active}});
+   }
    if(key==='/students'){
      assert.equal(record.role,'teacher');
      const {username,password}=req.postDataJSON();
@@ -43,11 +52,20 @@ page.setDefaultTimeout(3000);
      return username==='taken'?route.fulfill({status:409}):route.fulfill({json:{username}});
    }
    const number=new URL(req.url()).searchParams.get('assignment');
-   if(number==='all')return route.fulfill({json:{name:record.name,role:record.role,uid:record.uid,
+   if(number==='all')return route.fulfill({json:{name:record.name,role:record.role,uid:record.uid,people,
      assignments:tasks.map(task=>({...task,...(record===t?{submitted:task.manual?2:0,pending:task.manual?1:0}:
        task.manual?{state:record.state,feedback:record.state?.phase==='RELEASED'}:{state:results[task.number]?.state})}))}});
    const task=tasks.find(task=>task.number===number);
    assert.ok(task);
+   if(key==='/assignment'){
+     assert.equal(record.role,'teacher');
+     if(req.method()==='POST'){
+       edits[number]=req.postDataJSON();
+       task.title=edits[number].title;
+       task.locked=edits[number].locked;
+     }
+     return route.fulfill({json:edits[number]});
+   }
    if(key==='/class'){
      const detail=task.manual||record===t?record:results[number]||{...s,questions:qs.slice(0,10)};
      return route.fulfill({json:{...detail,...task}});
@@ -134,6 +152,44 @@ page.setDefaultTimeout(3000);
  await click('.bank button');await click('.line button');
  await w(1360);
  await start(t);
+ await click('.members');
+ await click('.member .remove');
+ await click('#confirm .primary');
+ await page.waitForSelector('.member .secondary:not(.remove)');
+ await click('.member button');await click('#confirm .primary');
+ await page.waitForSelector('.member .remove');
+ await click('#members .secondary');
+ assert.equal(await page.locator('.edit-task').count(),5);
+ await click('.edit-task');
+ await page.waitForSelector('#edit-task[open]');
+ await w(390);
+ await page.fill('#edit-task [name=title]','Bài mới');
+ await page.check('[name=locked]');
+ await page.fill('.edit-fields textarea:first-of-type >> nth=0','問題');
+ await click('.edit-option:nth-child(3) [type=radio]');
+ await page.locator('.edit-option label input').nth(2).fill('選択肢');
+ await page.locator('.edit-fields textarea').last().fill('Giải thích mới');
+ await click('.edit-numbers button:nth-child(2)');
+ await click('.edit-numbers button');
+ await click('#edit-task .primary');
+ await click('#confirm .primary');
+ await page.waitForSelector('.locked-label');
+ assert.equal(edits['03'].questions[0].correct,2);
+ assert.equal(edits['03'].questions[0].why,'Giải thích mới');
+ assert.equal(edits['03'].questions[0].choices[2],'選択肢');
+ await start(s);
+ assert.equal(await page.locator('.members,.edit-task').count(),0);
+ const heading=await page.locator('.locked h2').boundingBox();
+ await page.mouse.click(heading.x+5,heading.y+5);
+ await page.waitForSelector('#confirm[open]');
+ assert.match(await page.locator('#confirm h2').innerText(),/Bài 3 đang khóa/);
+ await click('#confirm .primary');
+ await start(t);
+ await click('.edit-task');
+ await page.uncheck('#edit-task [name=locked]');
+ await click('#edit-task .primary');
+ await page.waitForSelector('.locked-label',{state:'detached'});
+ await w(1360);
  await click('.add-student');
  await w(320);
  await page.fill('#username','taken');

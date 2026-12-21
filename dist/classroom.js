@@ -40,8 +40,9 @@ async function request(path, body) {
     body:body && JSON.stringify(body)
   });
   if (response.status === 401) throw Error('Phiên đã hết hạn. Tải lại trang rồi đăng nhập lại trong thẻ này.');
+  if (response.status===423) throw Object.assign(Error('Bài tập đang khóa.'),{locked:true});
   if (response.status === 403) throw Error('Bạn không có quyền truy cập nội dung này.');
-  if (path==='/students') {
+  if (path==='/students' && body?.username) {
     if (response.status===400) throw Error('Kiểm tra tên đăng nhập và mật khẩu tạm.');
     if (response.status===409) throw Error('Tên đăng nhập đã tồn tại. Hãy chọn tên khác.');
     if (response.status===503) throw Error('Chưa thể thêm vào lớp. Liên hệ quản trị viên để kiểm tra tài khoản.');
@@ -58,6 +59,14 @@ function el(tag,text='',cls='') {
   return node;
 }
 function error(e) {
+  if (e.locked) {
+    if (history.state?.number) {
+      app.replaceChildren();
+      history.back();
+    }
+    lockedNotice('Bài tập');
+    return;
+  }
   message.textContent = e instanceof TypeError ? 'Không thể kết nối. Hãy thử lại.' : e.message;
   message.scrollIntoView({block:'center'});
 }
@@ -93,8 +102,9 @@ document.querySelector('#dismiss').onclick=()=>menu.close();
 window.addEventListener('beforeunload',e=>{
   if (dirty) { e.preventDefault(); e.returnValue=true; }
 });
-function confirmAction(title,description,ok) {
+function confirmAction(title,description,ok,notice=false) {
   const box=document.querySelector('#confirm');
+  box.querySelector('.secondary').hidden=notice;
   box.querySelector('h2').textContent=title;
   box.querySelector('p').textContent=description;
   box.querySelector('.primary').textContent=ok;
@@ -283,6 +293,43 @@ function answered(q,value) {
 function lessonName(number) {
   return number==='01'?'Bài 1 & 2':'Bài '+Number(number);
 }
+function manageStudents(people) {
+  const box=document.querySelector('#members');
+  const search=box.querySelector('input');
+  const list=box.querySelector('.member-list');
+  const status=box.querySelector('[role=status]');
+  function render() {
+    list.replaceChildren();
+    const filter=search.value.toLowerCase().trim();
+    const matching=people.filter(s=>s.name.toLowerCase().includes(filter));
+    matching.sort((a,b)=>b.active-a.active||a.name.localeCompare(b.name));
+    for (const s of matching) {
+      const label=s.active?'Gỡ khỏi lớp':'Thêm lại';
+      const change=button(label,async()=>{
+        if (!await confirmAction(label+' · '+s.name+'?',s.active?
+          'Học viên sẽ mất quyền truy cập lớp. Bài nộp và điểm vẫn được lưu khi thêm lại.':
+          'Học viên sẽ vào được lớp bằng tài khoản hiện có.',label)) return;
+        change.disabled=true;
+        status.textContent='';
+        try {
+          const result=await request('/students',{uid:s.uid,active:!s.active});
+          s.active=result.active;
+          render();
+          status.textContent=s.active?'Đã thêm lại '+s.name+'.':'Đã gỡ '+s.name+' khỏi lớp.';
+        } catch (e) {status.textContent=e.message;}
+        finally {change.disabled=false;}
+      },s.active?'secondary remove':'secondary');
+      change.setAttribute('aria-label',label+' · '+s.name);
+      list.append(group('member',el('b',s.name),change));
+    }
+    if (!matching.length) list.append(el('p','Không tìm thấy học viên.','note'));
+  }
+  status.textContent=search.value='';
+  search.oninput=render;
+  render();
+  box.showModal();
+  search.focus();
+}
 function addStudent() {
   const box=document.querySelector('#enroll');
   const form=box.querySelector('form');
@@ -314,6 +361,7 @@ function addStudent() {
   cancel.onclick=()=>box.close();
   box.oncancel=e=>{if(submit.disabled)e.preventDefault();};
   box.onclose=()=>{
+    if (created) refresh().catch(error);
     form.reset();
     mask(true);
     status.textContent='';
@@ -353,6 +401,87 @@ function addStudent() {
   box.showModal();
   name.focus();
 }
+function lockedNotice(name) {
+  return confirmAction(name+' đang khóa','Giáo viên đã khóa bài tập này. Khi giáo viên mở lại, hãy bấm Cập nhật để vào bài.','Đã hiểu',true);
+}
+
+async function editTask(number) {
+  const url='/assignment?assignment='+number;
+  const data=await request(url);
+  const box=document.querySelector('#edit-task'), form=box.querySelector('form');
+  const fields=form.querySelector('.edit-fields'), nav=form.querySelector('.edit-numbers');
+  const status=form.querySelector('[role=alert]');
+  const save=form.querySelector('.primary'), cancel=form.querySelector('.secondary');
+  const title=form.elements.title, lock=form.elements.locked;
+  form.querySelector('h2').textContent='Chỉnh sửa '+lessonName(number);
+  title.value=data.title;
+  lock.checked=data.locked;
+  status.textContent='';
+  const initial=JSON.stringify(data.questions);
+  function showQuestion(index) {
+    const q=data.questions[index];
+    [...nav.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===index));
+    function field(text,value,limit,set,multiline=false) {
+      const label=el('label',text);
+      const input=el(multiline?'textarea':'input');
+      input.value=value;
+      input.maxLength=limit;
+      input.required=true;
+      input.oninput=()=>set(input.value);
+      if (limit!==600) input.lang='ja';
+      label.append(input);
+      return label;
+    }
+    const options=group('edit-options');
+    q.choices.forEach((v,i)=>{
+      const radio=el('input');
+      radio.type='radio';
+      radio.name='correct';
+      radio.checked=q.correct===i;
+      radio.setAttribute('aria-label','Chọn '+ 'ABCD'[i]+' làm đáp án đúng');
+      radio.onchange=()=>q.correct=i;
+      options.append(group('edit-option',radio,field('ABCD'[i],v,100,text=>q.choices[i]=text)));
+    });
+    fields.replaceChildren(field('Câu '+(index+1),q.prompt,400,text=>q.prompt=text,true),
+      el('p','Đánh dấu đáp án đúng','note'),options,
+      field('Giải thích',q.why,600,text=>q.why=text,true));
+  }
+  nav.replaceChildren(...data.questions.map((q,i)=>button(String(i+1),()=>showQuestion(i),'')));
+  showQuestion(0);
+  function close() {
+    if (save.disabled) return;
+    if ((title.value!==data.title||lock.checked!==data.locked||JSON.stringify(data.questions)!==initial)
+        && !confirm('Bỏ các thay đổi chưa lưu?')) return;
+    box.close();
+  }
+  cancel.onclick=close;
+  box.oncancel=e=>{e.preventDefault();close();};
+  box.onclose=()=>{form.reset();fields.replaceChildren();nav.replaceChildren();};
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if (save.disabled) return;
+    const invalid=data.questions.findIndex(q=>!q.prompt.trim()||!q.why.trim()||q.choices.some(v=>!v.trim())
+      ||new Set(q.choices.map(v=>v.trim().normalize('NFKC'))).size!==4);
+    if (invalid>=0) {
+      showQuestion(invalid);
+      status.textContent='Câu '+(invalid+1)+' cần đủ nội dung, giải thích và 4 lựa chọn khác nhau.';
+      return;
+    }
+    if (!title.value.trim()) {title.focus();return;}
+    if (JSON.stringify(data.questions)!==initial && !await confirmAction('Lưu đề mới?',
+      'Bài đã nộp giữ nguyên đề và điểm. Học viên đang làm dở sẽ phải bắt đầu lại với đề mới.','Lưu đề')) return;
+    save.disabled=true;
+    form.inert=true;
+    try {
+      await request(url,{...data,title:title.value.trim(),locked:lock.checked});
+      box.close();
+    } catch (e) {status.textContent=e.message;return;}
+    finally {save.disabled=false;form.inert=false;}
+    await refresh();
+  };
+  box.showModal();
+}
+
 function dashboard(data) {
   const teacher=data.role==='teacher';
   const reload=action('Cập nhật',refresh);
@@ -370,14 +499,19 @@ function dashboard(data) {
     progress.append(meter);
   }
   head.insertBefore(progress,reload);
-  if (teacher) head.append(button('+ Thêm học viên',addStudent,'primary add-student'));
+  if (teacher) {
+    const members=button('Học viên ('+data.people.filter(s=>s.active).length+')',()=>manageStudents(data.people),'secondary members');
+    head.replaceChild(members,progress);
+    head.append(button('+ Thêm học viên',addStudent,'primary add-student'));
+  }
   for (const task of data.assignments) {
     const {number,state}=task;
     const draft=teacher||state?null:JSON.parse(sessionStorage.getItem(draftId({...task,uid:data.uid}))||'null');
     const done=draft?.done??Object.values(draft?.answers||{}).filter(v=>v.length).length;
-    const label=teacher?'Xem bài nộp':state?'Xem kết quả':done?'Làm tiếp':'Làm bài';
-    const open=action(label,()=>openTask(number),'primary');
-    open.append(icon('right'));
+    const locked=task.locked&&!teacher;
+    const label=teacher?'Xem bài nộp':locked?'Đã khóa':state?'Xem kết quả':done?'Làm tiếp':'Làm bài';
+    const open=action(label,()=>locked?lockedNotice(lessonName(number)):openTask(number),'primary');
+    if (!locked) open.append(icon('right'));
     open.setAttribute('aria-label',label+' · '+lessonName(number));
     const art=group('task-art',el('span',lessonName(number)));
     art.dataset.number=number;
@@ -386,7 +520,8 @@ function dashboard(data) {
     const detail=group('task-detail');
     if (teacher) {
       detail.append(el('b',task.submitted+' bài nộp'));
-      if (task.pending) detail.append(el('span',task.pending+' chờ chấm','badge PENDING'));
+      if (task.locked) detail.append(el('span','Đã khóa','badge locked-label'));
+      else if (task.pending) detail.append(el('span',task.pending+' chờ chấm','badge PENDING'));
       else detail.append(el('span',task.manual?'Có tự luận':'Chấm tự động','note'));
     } else if (state) {
       detail.append(el('b',points(state)),el('span',outcome(state),'badge '+state.phase));
@@ -398,9 +533,14 @@ function dashboard(data) {
       detail.append(el('span',done?done+'/'+task.count+' câu':'Chưa làm'),meter);
     }
     const actions=group('dashboard-actions',open);
-    if (task.feedback) actions.prepend(action('Xem nhận xét',()=>openTask(number,true),'secondary'));
+    if (teacher && ['03','04','05','06','07'].includes(number)) {
+      const edit=action('Chỉnh sửa',()=>editTask(number),'secondary edit-task');
+      edit.setAttribute('aria-label','Chỉnh sửa '+lessonName(number));
+      actions.prepend(edit);
+    }
+    if (!locked && task.feedback) actions.prepend(action('Xem nhận xét',()=>openTask(number,true),'secondary'));
     body.append(detail,actions);
-    list.append(group('paper task',art,body));
+    list.append(group(locked?'paper task locked':'paper task',art,body));
   }
   app.append(group('dashboard',head,list));
 }

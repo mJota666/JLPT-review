@@ -7,8 +7,8 @@
   <meta name="robots" content="noindex">
   <title>Lớp học N3 · JLPT Review</title>
   <link rel="stylesheet" href="./library.css">
-  <link rel="stylesheet" href="./classroom.css?v=enroll">
-  <script type="module" src="./classroom.js?v=enroll"></script>
+  <link rel="stylesheet" href="./classroom.css?v=edit">
+  <script type="module" src="./classroom.js?v=edit"></script>
 </head>
 <body>
 <svg width="0" height="0" hidden aria-hidden="true">
@@ -70,6 +70,28 @@
     <div class="commands">
       <button type="button" class="secondary">Hủy</button>
       <button class="primary ready">Tạo tài khoản</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="members" aria-labelledby="members-title">
+  <div class="spread"><h2 id="members-title">Học viên</h2><form method="dialog"><button class="secondary">Đóng</button></form></div>
+  <input type="search" placeholder="Tìm theo tên đăng nhập" aria-label="Tìm học viên">
+  <div class="member-list"></div>
+  <div role="status" class="note"></div>
+</dialog>
+<dialog id="edit-task" aria-labelledby="edit-title">
+  <form>
+    <div class="spread">
+      <h2 id="edit-title"></h2>
+      <label class="toggle-lock"><input type="checkbox" name="locked"> Khóa bài</label>
+    </div>
+    <label>Tên bài tập<input name="title" required maxlength="80"></label>
+    <div class="edit-numbers numbers" aria-label="Chọn câu cần sửa"></div>
+    <div class="edit-fields"></div>
+    <div role="alert"></div>
+    <div class="commands">
+      <button type="button" class="secondary">Hủy</button>
+      <button class="primary ready">Lưu thay đổi</button>
     </div>
   </form>
 </dialog>

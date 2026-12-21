@@ -88,18 +88,19 @@ def unique(pairs):
     return dict(pairs)
 
 
-def overview(uid, teacher):
+def overview(uid, teacher, active):
     for task in listing(roster, 'ASSIGN#'):
         number = task['SK'].split('#')[1]
         partition = roster + '#' + task['SK']
         item = dict(number=number, title=task.get('title','Ôn ngữ pháp'), version=task['quizVersion'],
                     count=task.get('questionCount',40), manual=task.get('writingCount',10))
+        item['locked'] = task['phase']=='LOCKED'
         if teacher:
-            phases = [row['phase'] for row in listing(partition, 'STATE#')]
+            phases = [row['phase'] for row in listing(partition, 'STATE#') if row['SK'][6:] in active]
             item.update(submitted=len(phases), pending=phases.count('PENDING'))
         else:
             state = read(partition, 'STATE#'+uid)
-            if not state and task['phase'] != 'OPEN':
+            if not state and task['phase'] not in ('OPEN','LOCKED'):
                 continue
             if state:
                 item['state'] = {k:v for k,v in state.items() if k not in ('PK','SK','releasedBy')}
@@ -146,6 +147,53 @@ def enroll_student(body, auth, uid):
     return {'username':name}
 
 
+def edit_assignment(event, method, auth, task, number):
+    require(number in ('03','04','05','06','07') and task['phase'] in ('OPEN','LOCKED'),400)
+    quiz, version = task.get('quizPK','QUIZ#n3'), task['quizVersion']
+    prompts = read(quiz,version+'#PROMPTS')['questions']
+    rules = read(quiz,version+'#KEY')['rules']
+    rev = task.get('revision',0)
+    bank = []
+    for q in prompts:
+        options = sorted(q['choices'])
+        rule = rules[q['id']]
+        bank.append(dict(prompt=q['prompt'], choices=[q['choices'][k] for k in options],
+                         correct=options.index(rule['accepted'][0]), why=rule['why']))
+    if method=='GET':
+        return dict(title=task['title'], locked=task['phase']=='LOCKED', revision=rev, questions=bank)
+    body = payload(event)
+    require(set(body)=={'title','locked','revision','questions'})
+    title, locked, questions = body['title'], body['locked'], body['questions']
+    require(isinstance(title,str) and 1<=len(title.strip())<=80 and title.isprintable())
+    require(type(locked) is bool and type(body['revision']) is int)
+    require(body['revision']==rev,409)
+    require(isinstance(questions,list) and len(questions)==len(prompts)==10)
+    writes = [auth]
+    for prompt, q in zip(prompts,questions):
+        require(isinstance(q,dict) and set(q)=={'prompt','choices','correct','why'})
+        opts, correct = q['choices'], q['correct']
+        require(isinstance(opts,list) and len(opts)==4 and type(correct) is int and 0<=correct<4)
+        for val,limit in [(q['prompt'],400),(q['why'],600),*((v,100) for v in opts)]:
+            require(isinstance(val,str) and val.strip() and len(val)<=limit)
+        require(len({unicodedata.normalize('NFKC',s.strip()) for s in opts})==4)
+        prompt.update(prompt=q['prompt'],choices={'opt'+str(i):v for i,v in enumerate(opts)})
+        rules[prompt['id']] = dict(accepted=['opt'+str(correct)],answer=opts[correct],why=q['why'])
+    if questions!=bank:
+        version = f'V#{number}-edit-{rev+1}'
+        writes.extend([put(quiz,version+'#PROMPTS',questions=prompts),put(quiz,version+'#KEY',rules=rules)])
+    condition = 'revision = :old' if 'revision' in task else 'attribute_not_exists(revision)'
+    values = {':title':encode(title.strip()),':phase':encode('LOCKED' if locked else 'OPEN'),
+              ':next':encode(rev+1),':version':encode(version)}
+    if 'revision' in task:
+        values[':old'] = encode(rev)
+    writes.append({'Update':dict(TableName=table,Key=fields(PK=roster,SK=task['SK']),
+        ConditionExpression='attribute_exists(PK) AND '+condition,
+        UpdateExpression='SET title = :title, phase = :phase, revision = :next, quizVersion = :version',
+        ExpressionAttributeValues=values)})
+    db.transact_write_items(TransactItems=writes)
+    return {'revision':rev+1}
+
+
 def route(event):
     ctx = event['requestContext']
     claims = ctx['authorizer']['jwt']['claims']
@@ -159,17 +207,38 @@ def route(event):
     path, method = event['rawPath'],ctx['http']['method']
     if (method,path)==('POST','/students'):
         require(teacher,403)
-        return enroll_student(payload(event),auth,uid)
+        body = payload(event)
+        if set(body)=={'uid','active'}:
+            target, active = body['uid'], body['active']
+            require(isinstance(target,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',target) and type(active) is bool)
+            require(target!=uid,403)
+            change = {'Update':dict(TableName=table, Key=fields(PK=roster,SK='MEMBER#'+target),
+                ConditionExpression='classRole = :old', UpdateExpression='SET classRole = :new',
+                ExpressionAttributeValues={':old':encode('removed' if active else 'student'),
+                                           ':new':encode('student' if active else 'removed')})}
+            db.transact_write_items(TransactItems=[auth,change])
+            return {'active':active}
+        return enroll_student(body,auth,uid)
     info = {'role':role,'name':user['displayName'],'uid':uid}
     number = (event.get('queryStringParameters') or {}).get('assignment','01')
     if number=='all' and (method,path)==('GET','/class'):
-        info['assignments'] = list(overview(uid,teacher))
+        active = set()
+        if teacher:
+            info['people'] = [dict(uid=row['SK'][7:], name=row['displayName'], active=row['classRole']=='student')
+                              for row in listing(roster,'MEMBER#') if row['classRole'] in ('student','removed')]
+            active = {s['uid'] for s in info['people'] if s['active']}
+        info['assignments'] = list(overview(uid,teacher,active))
         return info
     require(re.fullmatch('[0-9]{2,4}', number),400)
     assignment = 'ASSIGN#'+number
     work = roster + '#' + assignment
     task = read(roster,assignment)
     require(task,404)
+    if path=='/assignment' and method in ('GET','POST'):
+        require(teacher,403)
+        return edit_assignment(event,method,auth,task,number)
+    if not teacher:
+        require(task['phase']!='LOCKED',423)
     info.update(number=number,title=task.get('title','Ôn ngữ pháp'))
     quiz = task.get('quizPK','QUIZ#n3')
     if teacher and (method,path) == ('GET','/class'):
@@ -196,7 +265,8 @@ def route(event):
     require(not teacher or state,404)
     require(teacher or state or task['phase']=='OPEN',403)
     saved = read(work,workKey) if state else {}
-    require(not saved or saved['quizVersion']==version,409)
+    if saved:
+        version = saved['quizVersion']
     questions = read(quiz,version+'#PROMPTS')['questions']
     info.update(questions=questions, version=version)
     if not teacher and method=='GET' and not state:
@@ -206,7 +276,8 @@ def route(event):
     if method=='POST':
         body = payload(event)
         if not teacher:
-            require(set(body)=={'answers','requestId','version'} and body['version']==version)
+            require(set(body)=={'answers','requestId','version'})
+            require(body['version']==version,409)
             token = body['requestId']
             require(isinstance(token,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',token))
             if state:

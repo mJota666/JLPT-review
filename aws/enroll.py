@@ -144,4 +144,5 @@ if __name__=='__main__':
                Key=value(dict(PK='CLASS#n3',SK='ASSIGN#01'))['M'])
     if not task.get('Item'):
         seed()
-    enroll('teacher01','teacher')
+    if os.environ.get('JLPT_INITIAL_TEACHER'):
+        enroll(os.environ['JLPT_INITIAL_TEACHER'],'teacher')

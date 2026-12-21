@@ -221,6 +221,7 @@ dialog p{margin:18px 0 24px}
 .task-art[data-number="07"]{--y:-400px;background:#eaf1ce;color:#415e32}
 .assignment{padding:18px 21px 20px;flex:1;display:flex;flex-direction:column}
 .assignment h2{font-size:21px;letter-spacing:-.025em;text-wrap:balance}
+.assignment h2,.heading h1,.student b,#identity{overflow-wrap:anywhere}
 .description{margin:5px 0 12px}
 .description,.task-detail{color:var(--muted);font-size:15px}
 .task-detail,.dashboard-actions{display:flex;align-items:center;gap:10px}
@@ -262,4 +263,46 @@ dialog p{margin:18px 0 24px}
 @media(max-width:680px){
  #enroll{padding:18px}
  .dashboard .heading .add-student{grid-column:1/-1}
+}
+.member,.toggle-lock,.edit-option,.edit-option label{display:flex;align-items:center;gap:10px}
+.member-list{overflow:auto;max-height:52vh}
+#members input{max-width:none;margin:18px 0}
+.member{border-top:1px solid var(--line);padding:10px 0;justify-content:space-between}
+.member b{overflow-wrap:anywhere}
+.member button{min-width:max-content;padding:8px 12px;font-size:14px}
+.member .remove{color:#9a3527}
+.locked{position:relative}
+.locked .task-art{filter:grayscale(.8)}
+.locked .primary,.locked-label{background:#e7eceb;color:#415954}
+.locked .primary:hover{background:#d8e3df}
+.locked .primary:after{content:"";position:absolute;inset:0}
+.locked-label,.locked .primary{display:flex;align-items:center;gap:9px}
+.locked .primary:before,.locked-label:before{content:"";width:18px;height:18px;background:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23415954' stroke-width='2'%3E%3Crect x='4' y='10' width='16' height='12' rx='3'/%3E%3Cpath d='M7 10V7a5 5 0 0 1 10 0v3M12 14v4'/%3E%3C/svg%3E")}
+#edit-task{width:min(720px,94%);max-height:94dvh}
+#edit-task form{display:grid;grid-template-columns:minmax(0,1fr);gap:13px}
+#edit-task label{font-size:15px;font-weight:600}
+#edit-task input:not([type]),#edit-task textarea{display:block;width:100%;padding:10px 12px;border:1px solid #bccfc6;border-radius:10px;font-weight:400;margin-top:5px;font-size:16px}
+#edit-task textarea{min-height:76px;line-height:1.55;resize:vertical}
+#edit-task [lang=ja]{font-size:19px}
+#edit-task .commands,.edit-numbers{margin:0}
+#edit-task input:is([type=checkbox],[type=radio]){width:20px;height:20px;accent-color:var(--green);cursor:pointer;flex-shrink:0}
+.toggle-lock{cursor:pointer;color:var(--green);background:#e6f3ed;padding:9px 13px;border-radius:12px;white-space:nowrap}
+.edit-numbers{grid-template-columns:repeat(10,1fr)}
+.edit-numbers [aria-pressed=true]{background:var(--green);color:white}
+.edit-fields .note{margin:10px 0 5px}
+.edit-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;margin-bottom:12px}
+.edit-option label{flex:1;min-width:0}
+#edit-task .edit-option input:not([type]){margin:0;min-width:0}
+#edit-task .edit-option:has(:checked) input:not([type]){background:#edf8f1;border-color:#297664}
+#edit-task [role=alert]:empty{display:none}
+#edit-task [role=alert]{color:#933916}
+@media(max-width:680px){
+ #edit-task,#members{padding:16px}
+ #edit-task form{gap:10px}
+ #edit-task textarea[lang=ja]{min-height:104px}
+ #edit-task h2{font-size:19px}
+ .edit-numbers{grid-template-columns:repeat(5,1fr);gap:5px}
+ .edit-options{grid-template-columns:1fr}
+ .dashboard .heading>.members.secondary:not(.mobile){grid-area:2/1}
+ .dashboard .heading .add-student{grid-area:2/2;font-size:14px;padding:8px 12px}
 }
