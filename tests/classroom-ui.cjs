@@ -47,7 +47,7 @@ page.setDefaultTimeout(3000);
    if(key==='/students'){
      assert.equal(record.role,'teacher');
      const {username,password}=req.postDataJSON();
-     assert.ok(password.length>=12);
+     assert.ok(password.length>=8 && /[a-z]/.test(password) && /[0-9]/.test(password));
      assert.deepEqual(Object.keys(req.postDataJSON()).sort(),['password','username']);
      return username==='taken'?route.fulfill({status:409}):route.fulfill({json:{username}});
    }
@@ -194,9 +194,16 @@ page.setDefaultTimeout(3000);
  await w(320);
  await page.fill('#username','taken');
  await click('#generate');
+ assert.match(await page.inputValue('#temporary'),/^[a-z0-9]{12}$/);
  await click('#enroll .primary');
  await page.waitForSelector('#enroll [role=status]:not(:empty)');
  await page.fill('#username','test-student');
+ for (const value of ['abcd123','abcdefgh','12345678','abc 1234']) {
+   await page.fill('#temporary',value);
+   await click('#enroll .primary');
+   assert.equal(await page.locator('#temporary').isEditable(),true);
+ }
+ await page.fill('#temporary','abcd1234');
  await click('#enroll .primary');
  await page.waitForSelector('#temporary[readonly]');
  await page.waitForSelector('text=Đã thêm học viên');

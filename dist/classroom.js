@@ -353,8 +353,11 @@ function addStudent() {
   mask(true);
   render();
   reveal.onclick=()=>mask(password.type==='text');
+  const validPassword=value=>/^[!-~]{8,64}$/.test(value)&&/[a-z]/.test(value)&&/[0-9]/.test(value);
   generate.onclick=()=>{
-    password.value=random().slice(0,16)+'Aa3!';
+    do {
+      password.value=random().replace(/[-_]/g,'').slice(0,12).toLowerCase();
+    } while (!validPassword(password.value));
     mask(false);
     status.textContent='';
   };
@@ -383,7 +386,7 @@ function addStudent() {
       return;
     }
     const value=password.value;
-    if (!/^[!-~]{12,64}$/.test(value)||![/[A-Z]/,/[a-z]/,/[0-9]/,/[^a-zA-Z0-9]/].every(re=>re.test(value))) {
+    if (!validPassword(value)) {
       status.textContent='Kiểm tra yêu cầu mật khẩu hoặc bấm Tạo mật khẩu ngẫu nhiên.';
       return;
     }

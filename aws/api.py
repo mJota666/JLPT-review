@@ -123,8 +123,8 @@ def enroll_student(body, auth, uid):
     name, password = body['username'], body['password']
     require(isinstance(name,str) and re.fullmatch('[a-z][a-z0-9-]{2,31}',name))
     require(not name.startswith(('teacher','admin')))
-    require(isinstance(password,str) and re.fullmatch('[!-~]{12,64}',password)
-            and all(re.search(p,password) for p in ('[a-z]','[A-Z]','[0-9]','[^a-zA-Z0-9]')))
+    require(isinstance(password,str) and re.fullmatch('[!-~]{8,64}',password)
+            and re.search('[a-z]',password) and re.search('[0-9]',password))
     pool = boto3.client('cognito-idp')
     try:
         user = pool.admin_create_user(UserPoolId=os.environ['POOL'], Username=name,

@@ -25,8 +25,8 @@ add('Pool', 'Cognito::UserPool', UserPoolTier='LITE',
     AdminCreateUserConfig={'AllowAdminCreateUserOnly': True},
     UsernameConfiguration={'CaseSensitive': False},
     AccountRecoverySetting={'RecoveryMechanisms': [{'Name': 'admin_only', 'Priority': 1}]},
-    Policies={'PasswordPolicy': dict(MinimumLength=12, RequireLowercase=True, RequireUppercase=True,
-                                     RequireNumbers=True, RequireSymbols=True, TemporaryPasswordValidityDays=7)})
+    Policies={'PasswordPolicy': dict(MinimumLength=8, RequireLowercase=True, RequireUppercase=False,
+                                     RequireNumbers=True, RequireSymbols=False, TemporaryPasswordValidityDays=7)})
 resources['Pool'].update(DeletionPolicy='Retain', UpdateReplacePolicy='Retain')
 add('Login', 'Cognito::UserPoolDomain', UserPoolId=ref('Pool'), ManagedLoginVersion=1,
     Domain=sub('jlpt-${AWS::StackName}-${AWS::AccountId}'))
