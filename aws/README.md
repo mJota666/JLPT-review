@@ -28,9 +28,17 @@ The pilot uses a separate standard SNS topic named `<stack-name>-submissions` in
 
 For branded email, pass `MailFrom` and `MailTo` to CloudFormation. Use a verified SES sender and a comma-separated list of authorized recipients without spaces. The SES sandbox requires verification of all addresses in the stack region. Keep recipients in sync with the SNS fallback, including when a teacher leaves. SES sends to BCC. If either parameter is empty, or SES rejects or throttles the message, the worker uses the plain SNS notification. The subscription link in SNS messages controls SNS only.
 
+To prefer Gmail, enable Gmail API in a dedicated Google Cloud project. Configure an external OAuth app with Gmail send and email identity scopes. Use production publishing status for long-lived access. Testing grants can expire after seven days. Create a Desktop OAuth client and keep its JSON outside this repository. With the pilot deployed and a local AWS session with Lambda configuration read and SSM write access, run the following from the repository root with `boto3[crt]` installed.
+
+```powershell
+python -B aws/connect_gmail.py "C:\private\client_secret.json"
+```
+
+Sign in as the configured sender. The local loopback callback checks the account before saving a SecureString at `/jlpt-pilot/gmail`. Gmail gets send access without mailbox read access. The worker uses BCC. Missing credentials, failed token refresh and explicit Gmail rejections (400, 401, 403, 429) fall back to SES. Ambiguous send failures use the existing stream retry. To disconnect, revoke the app in Google and remove the parameter. Never commit OAuth files or tokens.
+
 Each submission transaction writes one temporary `MAIL#n3` item. Replaying the request or returning grades creates no extra item. The filtered stream invokes `aws/notify.py`. The email includes the student login name, lesson, submission time in Vietnam, grading status and a classroom link. It excludes grades and answers. The stack embeds `email-header.jpg` in the worker for inline display.
 
-The worker deletes the item after SES or SNS accepts the message. A failure between sending and deletion can cause a duplicate. Check notification Lambda logs and remaining mail items after prolonged outages. Acceptance does not prove inbox delivery. Run `python tests/notifications.py` for an offline check.
+The worker deletes the item after Gmail, SES or SNS accepts the message. A failure between sending and deletion can cause a duplicate. Check notification Lambda logs and remaining mail items after prolonged outages. Acceptance does not prove inbox delivery. Run `python tests/notifications.py` for an offline check.
 
 ## What people see
 

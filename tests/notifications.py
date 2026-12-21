@@ -1,11 +1,15 @@
 """Offline regression check. Run python tests/notifications.py at repository root."""
+import json
 import os
 import runpy
 import sys
+from base64 import urlsafe_b64decode
 from contextlib import redirect_stdout
+from email import message_from_bytes, policy as email_policy
 from fnmatch import fnmatchcase
 from io import StringIO
-from unittest.mock import Mock, patch
+from urllib.error import HTTPError
+from unittest.mock import MagicMock, Mock, patch
 
 with redirect_stdout(StringIO()):
     policy = runpy.run_path('aws/pilot.py')['mail_policy']
@@ -70,4 +74,33 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     ses.send_email.side_effect = ValueError('unverified')
     send(event('INSERT'),None)
     assert sns.publish.call_count==2
+    ssm = Mock()
+    ssm.exceptions.ParameterNotFound = KeyError
+    sys.modules['boto3'].client = {'dynamodb':db,'sns':sns,'sesv2':ses,'ssm':ssm}.get
+    os.environ['GMAIL_PARAMETER'] = '/test/gmail'
+    ses.send_email.reset_mock(side_effect=True)
+    with patch('urllib.request.urlopen') as post:
+        send = runpy.run_path('aws/notify.py')['handler']
+        ssm.get_parameter.side_effect = KeyError()
+        send(event('INSERT'),None)
+        ses.send_email.assert_called_once()
+        post.assert_not_called()
+        ssm.get_parameter.side_effect = None
+        config = dict(email=os.environ['MAIL_FROM'],client_id='client',client_secret='secret',refresh_token='refresh')
+        ssm.get_parameter.return_value = {'Parameter':{'Value':json.dumps(config)}}
+        token = MagicMock()
+        token.__enter__.return_value.read.return_value = b'{"access_token":"demo"}'
+        post.side_effect = [token,MagicMock()]
+        send(event('INSERT'),None)
+        ses.send_email.assert_called_once()
+        req = post.call_args.args[0]
+        assert req.get_header('Authorization')=='Bearer demo'
+        raw = urlsafe_b64decode(json.loads(req.data)['raw'])
+        mail = message_from_bytes(raw,policy=email_policy.default)
+        assert mail['Bcc']=='one@example.org, two@example.org' and mail['To'] is None
+        assert mail.get_body(('html',)).get_content().strip()==html.strip().replace('\n','\r\n')
+        assert any(p['Content-ID']=='<jlpt-header>' and p.get_content_disposition()=='inline' for p in mail.walk())
+        post.side_effect = [token,HTTPError(req.full_url,403,'denied',{},None)]
+        send(event('INSERT'),None)
+        assert ses.send_email.call_count==2
 print('Notification privacy, failure retry and replay checks passed.')

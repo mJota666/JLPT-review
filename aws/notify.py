@@ -1,9 +1,15 @@
 """Send a teacher alert only for a committed N3 submission."""
+import json
 import os
 import time
-from base64 import b64decode
+from base64 import b64decode, urlsafe_b64encode
 from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
+from email.policy import SMTP
 from html import escape
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 import boto3
 
@@ -12,6 +18,8 @@ sns = boto3.client('sns')
 sender = os.getenv('MAIL_FROM')
 recipients = os.getenv('MAIL_TO','').split(',')
 ses = boto3.client('sesv2') if sender else None
+parameter = os.getenv('GMAIL_PARAMETER')
+ssm = boto3.client('ssm') if parameter else None
 header = b64decode('')  # Filled by pilot.py for the inline Lambda.
 
 
@@ -53,9 +61,48 @@ def content(notice):
     return subject, text, html
 
 
+def gmail(subject, text, html):
+    try:
+        value = ssm.get_parameter(Name=parameter, WithDecryption=True)['Parameter']['Value']
+    except ssm.exceptions.ParameterNotFound:
+        return False
+    auth = json.loads(value)
+    if auth['email'] != sender:
+        return False
+    form = {k:auth[k] for k in ('refresh_token','client_id','client_secret')}
+    form['grant_type'] = 'refresh_token'
+    try:
+        with urlopen('https://oauth2.googleapis.com/token', urlencode(form).encode(), timeout=4) as res:
+            token = json.load(res)['access_token']
+    except OSError:
+        print('Gmail authorization unavailable. Using SES.')
+        return False
+    msg = EmailMessage(policy=SMTP)
+    msg['From'] = f'JLPT Review <{sender}>'
+    msg['Bcc'] = ', '.join(recipients)
+    msg['Subject'] = subject
+    msg.set_content(text)
+    msg.add_alternative(html, subtype='html')
+    msg.get_payload(1).add_related(header, 'image', 'jpeg', cid='<jlpt-header>', disposition='inline')
+    body = json.dumps({'raw':urlsafe_b64encode(msg.as_bytes()).decode()}).encode()
+    req = Request('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', body,
+                  {'Authorization':'Bearer '+token, 'Content-Type':'application/json'})
+    try:
+        with urlopen(req, timeout=6):
+            print('Gmail accepted submission alert.')
+            return True
+    except HTTPError as error:
+        if error.code not in (400,401,403,429):
+            raise
+        print('Gmail rejected submission alert.', error.code, 'Using SES.')
+        return False
+
+
 def deliver(notice):
     subject, text, html = content(notice)
     if ses:
+        if ssm and gmail(subject, text, html):
+            return
         try:
             ses.send_email(FromEmailAddress=f'JLPT Review <{sender}>',
                 Destination={'BccAddresses':recipients},

@@ -75,16 +75,22 @@ add('NotifyRole', 'IAM::Role', AssumeRolePolicyDocument=resources['Role']['Prope
              Condition={'ForAllValues:StringEquals':{'dynamodb:LeadingKeys':['MAIL#n3']},
                         'Null':{'dynamodb:LeadingKeys':'false'}}),
         dict(Effect='Allow', Action='sns:Publish', Resource=topic),
+        dict(Effect='Allow', Action='ssm:GetParameter',
+             Resource=sub('arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/${AWS::StackName}/gmail')),
         {'Fn::If':['EmailEnabled',mail_policy,ref('AWS::NoValue')]},
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${NotifyLogs.Arn}'))]})])
 resources['NotifyRole']['Metadata'] = {'com.aws.cloudformation.Context':{
-    'why':'SES sandbox checks recipient identities as well as the sender.',
+    'why':'Read only the classroom Gmail credential. SES sandbox also checks recipient identities.',
     'must':['Restrict From to MailFrom and every recipient, including BCC, to MailTo.']}}
 add('Notify', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-notify'),
     Role=sub('${NotifyRole.Arn}'), Runtime='python3.13', Handler='index.handler', Timeout=20,
     Environment={'Variables':{'TABLE':ref('Classroom'),'TOPIC':topic,'CLASS_URL':page+'#n3',
+                              'GMAIL_PARAMETER':sub('/${AWS::StackName}/gmail'),
                               'MAIL_FROM':{'Fn::If':['EmailEnabled',ref('MailFrom'),'']},'MAIL_TO':ref('MailTo')}},
     Code={'ZipFile':worker})
+resources['Notify']['Metadata'] = {'com.aws.cloudformation.Context':{
+    'why':'Prefer Gmail after sender consent. Keep SES available during setup.',
+    'must':['Keep OAuth credentials in an encrypted parameter outside the template.']}}
 add('SubmissionStream', 'Lambda::EventSourceMapping', EventSourceArn=stream, FunctionName=ref('Notify'),
     StartingPosition='TRIM_HORIZON', BatchSize=1,
     FilterCriteria={'Filters':[{'Pattern':json.dumps({'dynamodb':{'Keys':{'PK':{'S':['MAIL#n3']}}}})}]})
