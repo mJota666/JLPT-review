@@ -11,7 +11,16 @@ body:has(.dashboard) #identity{margin-left:auto;border:0;padding:0}
 #status:not(:empty),.warning{padding:12px 16px;background:#fff0e9;border-radius:12px;color:#9a3527;margin:16px 0}
 #app{padding:34px 0 60px}
 #app[aria-busy=true]{visibility:hidden}
-main:has([aria-busy=true]):after{content:'Đang mở lớp học…';position:fixed;inset:42% 0 auto;text-align:center}
+.classroom-loader{display:none;position:fixed;z-index:20;inset:72px 0 0;place-items:center;padding:24px;background:radial-gradient(circle at 50% 38%,#fff 0 9%,transparent 34%),linear-gradient(145deg,#fff9fb,#fdf2f6)}
+main:has(#app[aria-busy=true]) .classroom-loader{display:grid}
+.loader-card{display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 38px;border:1px solid #efdce5;border-radius:24px;background:#ffffffd9;box-shadow:0 18px 55px #78304b14;backdrop-filter:blur(12px)}
+.loader-spinner{position:relative;display:grid;place-items:center;width:66px;height:66px;margin-bottom:20px;border-radius:50%;background:#fff;box-shadow:0 8px 24px #9b42651c;color:var(--accent)}
+.loader-spinner:before{content:'';position:absolute;inset:0;border:3px solid #f2dce6;border-top-color:var(--accent);border-right-color:#d96695;border-radius:inherit;animation:classroom-spin .85s linear infinite}
+.loader-spinner .icon{width:27px;height:27px;stroke-width:1.8}
+.loader-card strong{font-size:18px;letter-spacing:-.01em;color:var(--ink)}
+.loader-card span{margin-top:6px;font-size:14px;color:var(--muted)}
+@keyframes classroom-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.loader-spinner:before{animation:none}}
 h1{font-size:clamp(28px,3vw,37px);margin:5px 0 0;letter-spacing:-.035em}
 h2{font-size:clamp(22px,2.3vw,28px);line-height:1.35;letter-spacing:-.035em}
 h2:focus{outline:0}
@@ -174,6 +183,8 @@ dialog p{margin:18px 0 24px}
  .signin{padding:36px 24px}
 }
 @media(max-width:680px){
+ .classroom-loader{inset:62px 0 0}
+ .loader-card{padding:26px 24px;width:min(100%,310px)}
  .top{height:62px;flex-wrap:nowrap;padding:0}
  #identity:not(:empty){border:0;padding:0;margin-left:auto;font-size:14px}
  #logout span,.top:has(#logout:not([hidden])) .library{display:none}

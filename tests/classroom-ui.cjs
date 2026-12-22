@@ -114,6 +114,10 @@ page.setDefaultTimeout(3000);
  assert.equal(new URL(page.url()).searchParams.get('redirect_uri'),base+'classroom.html');
 
  await start(s);
+ await page.evaluate(()=>document.querySelector('#app').setAttribute('aria-busy','true'));
+ assert.equal(await page.locator('.classroom-loader').isVisible(),true);
+ assert.match(await page.locator('.classroom-loader').innerText(),/Đang mở lớp học/);
+ await page.evaluate(()=>document.querySelector('#app').removeAttribute('aria-busy'));
  assert.equal(await page.locator('.task').count(),6);
  assert.equal(await page.locator('.add-student').count(),0);
  const openTask=async n=>{
