@@ -1,3 +1,8 @@
+// @ts-nocheck
+let mounted = false;
+export async function mountClassroom() {
+  if (mounted) return;
+  mounted = true;
 // Public OAuth client, no application secret. Cognito hosts password entry.
 const login = 'https://jlpt-jlpt-pilot-992382372052.auth.ap-southeast-1.amazoncognito.com';
 const client = '1qi1rhi7o7k76c18r7kt9qm67o';
@@ -807,3 +812,4 @@ else if (location.hash==='#n3') {
   try { await begin(); }
   catch(e) { app.removeAttribute('aria-busy'); error(e); }
 } else location.replace('./index.html');
+}

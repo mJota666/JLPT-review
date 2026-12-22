@@ -10,7 +10,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 page.setDefaultTimeout(3000);
  const base='https://mjota666.github.io/JLPT-review/';
  await page.route("**/*",route=>route.abort());
- await page.route(base+'**',r=>r.fulfill({path:path.resolve('dist',new URL(r.request().url()).pathname.split('/').pop())}));
+ await page.route(base+'**',r=>r.fulfill({path:path.resolve('dist',decodeURIComponent(new URL(r.request().url()).pathname.split('/JLPT-review/')[1]))}));
  const bank=require('node:vm').runInNewContext(fs.readFileSync('dist/n3-data.js','utf8')+';questions');
  const qs=bank.map((q,i)=>({id:'q'+i,type:q.type,prompt:q.prompt,hint:q.hint,choices:q.choices&&{...q.choices},parts:q.parts&&{...q.parts}}));
  const s={name:'student01',uid:'test-s',questions:qs,role:'student',version:'V#1'};

@@ -1,0 +1,88 @@
+<svg width="0" height="0" hidden aria-hidden="true">
+  <defs>
+    <path id="right" d="M4 12h16m-6-6 6 6-6 6"/>
+    <path id="left" d="M20 12H4m6-6-6 6 6 6"/>
+    <path id="book" d="M12 6Q8 3 2 4V19Q9 18 12 21Q16 18 22 19V4Q16 3 12 6V21"/>
+    <path id="lock" d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
+    <path id="exit" d="M11 4H4v16h7m-1-8h11m-4-4 4 4-4 4"/>
+    <path id="check" d="M4 12l5 5L20 6"/>
+    <path id="grid" d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z"/>
+    <path id="reload" d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/>
+    <path id="close" d="M5 5l14 14M5 19 19 5"/>
+  </defs>
+</svg>
+<header><div class="shell top">
+  <a class="brand" href="./index.html"><svg viewBox="0 0 44 40" aria-hidden="true"><circle cx="22" cy="13" r="11" fill="#fa96b1"/><path fill="#ac3569" stroke="white" stroke-width="2" d="M1 12q12 0 21 8 8-8 21-8v20q-11 0-21 6-8-6-21-6z"/><path stroke="white" stroke-width="2" d="M22 20v18"/></svg>JLPT Review</a>
+  <a class="library" href="./index.html#bai-hoc"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg>Thư viện</a>
+  <span id="identity"></span>
+  <button id="logout" aria-label="Đăng xuất" hidden><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#exit"/></svg><span>Đăng xuất</span></button>
+</div></header>
+<main class="shell">
+  <p id="status" role="alert"></p>
+  <div id="app">
+    <section class="welcome">
+      <div class="poster">
+        <div class="eyebrow">Lớp tiếng Nhật</div>
+        <h1>JLPT N3</h1>
+
+      </div>
+      <div class="signin">
+        <div class="seal"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#book"/></svg></div>
+        <h2>Vào lớp học</h2>
+        <p>Đăng nhập để nộp bài, xem điểm và nhận góp ý riêng từ giáo viên.</p>
+        <button class="primary" id="login">Đăng nhập<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#right"/></svg></button>
+        <p class="note">Lần đầu vào lớp, dùng mật khẩu tạm thời do giáo viên cấp.</p>
+        <a class="practice" href="./index.html">Về trang chọn lớp</a>
+      </div>
+    </section>
+  </div>
+</main>
+<dialog id="menu" aria-label="Mục lục"><button aria-label="Đóng mục lục" id="dismiss"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#close"/></svg></button></dialog>
+<dialog id="enroll" aria-labelledby="enroll-title">
+  <form autocomplete="off">
+    <div class="eyebrow">JLPT N3</div>
+    <h2 id="enroll-title">Thêm học viên</h2>
+    <label for="username">Tên đăng nhập</label>
+    <input id="username" required pattern="[a-z][a-z0-9\-]{2,31}" maxlength="32" autocapitalize="none" spellcheck="false" aria-describedby="name-help" placeholder="Ví dụ: minh-anh">
+    <small id="name-help">3–32 ký tự, bắt đầu bằng chữ thường. Có thể thêm số và dấu gạch ngang.</small>
+    <label for="temporary">Mật khẩu tạm thời</label>
+    <div class="password">
+      <input type="password" id="temporary" autocomplete="new-password" required minlength="8" maxlength="64" aria-describedby="pass-help">
+      <button type="button" id="reveal">Hiện</button>
+    </div>
+    <small id="pass-help">8–64 ký tự, có ít nhất một chữ thường (a–z) và một chữ số. Không dùng khoảng trắng.</small>
+    <button type="button" class="link" id="generate">Tạo mật khẩu ngẫu nhiên</button>
+    <p class="note">Gửi riêng thông tin đăng nhập cho học viên. Mật khẩu tạm có hiệu lực 7 ngày và phải đổi khi đăng nhập lần đầu.</p>
+    <div role="status"></div>
+    <div class="commands">
+      <button type="button" class="secondary">Hủy</button>
+      <button class="primary ready">Tạo tài khoản</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="members" aria-labelledby="members-title">
+  <div class="spread"><h2 id="members-title">Học viên</h2><form method="dialog"><button class="secondary">Đóng</button></form></div>
+  <input type="search" placeholder="Tìm theo tên đăng nhập" aria-label="Tìm học viên">
+  <div class="member-list"></div>
+  <div role="status" class="note"></div>
+</dialog>
+<dialog id="edit-task" aria-labelledby="edit-title">
+  <form>
+    <div class="spread">
+      <h2 id="edit-title"></h2>
+      <label class="toggle-lock"><input type="checkbox" name="locked"> Khóa bài</label>
+    </div>
+    <label>Tên bài tập<input name="title" required maxlength="80"></label>
+    <div class="edit-numbers numbers" aria-label="Chọn câu cần sửa"></div>
+    <div class="edit-fields"></div>
+    <div role="alert"></div>
+    <div class="commands">
+      <button type="button" class="secondary">Hủy</button>
+      <button class="primary ready">Lưu thay đổi</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title"></h2><p></p>
+  <form method="dialog"><button class="secondary" value="cancel" autofocus>Quay lại</button><button class="primary" value="ok"></button></form>
+</dialog>

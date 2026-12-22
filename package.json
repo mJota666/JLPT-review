@@ -1,0 +1,27 @@
+{
+  "name": "jlpt-review",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "build": "ng build classroom",
+    "test": "npm run build && node tests/classroom-ui.cjs && npm run test:data",
+    "test:data": "node tests/n3.test.mjs && node tests/homework.test.mjs"
+  },
+  "dependencies": {
+    "@angular/common": "21.2.28",
+    "@angular/compiler": "21.2.28",
+    "@angular/core": "21.2.28",
+    "@angular/platform-browser": "21.2.28",
+    "rxjs": "7.8.2",
+    "tslib": "2.8.1"
+  },
+  "devDependencies": {
+    "@angular-devkit/build-angular": "21.2.34",
+    "@angular/cli": "21.2.34",
+    "@angular/compiler-cli": "21.2.28",
+    "typescript": "5.9.3"
+  }
+}
