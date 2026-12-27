@@ -321,6 +321,7 @@ dialog p{margin:18px 0 24px}
  .dashboard .heading .add-student{grid-column:1/-1}
 }
 .member,.toggle-lock,.edit-option,.edit-option label{display:flex;align-items:center;gap:10px}
+.member-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px;flex-wrap:wrap}
 .person-copy{display:flex;flex-direction:column;min-width:0}
 .person-copy .note{margin:1px 0 0}
 .member-list{overflow:auto;max-height:52vh}
@@ -329,6 +330,16 @@ dialog p{margin:18px 0 24px}
 .member b{overflow-wrap:anywhere}
 .member button{min-width:max-content;padding:8px 12px;font-size:14px}
 .member .remove{color:#9a3527}
+.danger{display:inline-flex;align-items:center;justify-content:center;border:1px solid #b74646;border-radius:12px;background:#fff;color:#9c2929;font-weight:700;padding:11px 17px;min-height:44px}
+.danger:hover:enabled{background:#9c2929;color:#fff}
+.danger:disabled{opacity:.45;cursor:not-allowed}
+#delete-student{width:min(500px,92%)}
+#delete-student form{display:block}
+#delete-student h2{margin:7px 0 12px}
+#delete-student p{padding:13px 15px;border-radius:11px;background:#fff0f0;color:#7d2525;line-height:1.55}
+#delete-student label{display:block;font-weight:650;line-height:1.5}
+#delete-student input{display:block;width:100%;margin-top:8px;padding:11px 13px;border:1px solid #dba8a8;border-radius:10px;font-size:16px}
+#delete-student [role=alert]{min-height:24px;margin-top:8px;color:#9c2929}
 .locked{position:relative}
 .locked .task-art{filter:grayscale(.8)}
 .locked .primary,.locked-label{background:#f1eaf0;color:#644c60}

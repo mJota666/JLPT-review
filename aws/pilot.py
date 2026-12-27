@@ -42,10 +42,10 @@ add('Logs', 'Logs::LogGroup', LogGroupName=sub('/aws/lambda/${AWS::StackName}-ap
 add('Role', 'IAM::Role', AssumeRolePolicyDocument={'Version':'2012-10-17', 'Statement': [
     dict(Effect='Allow', Principal={'Service':'lambda.amazonaws.com'}, Action='sts:AssumeRole')]},
     Policies=[dict(PolicyName='ClassroomData', PolicyDocument={'Version':'2012-10-17', 'Statement': [
-        dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:Query','dynamodb:PutItem',
-                                     'dynamodb:UpdateItem','dynamodb:ConditionCheckItem'],
+        dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:Query','dynamodb:Scan','dynamodb:PutItem','dynamodb:DeleteItem',
+                                     'dynamodb:UpdateItem','dynamodb:ConditionCheckItem','dynamodb:BatchWriteItem'],
              Resource=sub('${Classroom.Arn}')),
-        dict(Effect='Allow', Action=['cognito-idp:AdminCreateUser'], Resource=sub('${Pool.Arn}')),
+        dict(Effect='Allow', Action=['cognito-idp:AdminCreateUser','cognito-idp:AdminDeleteUser'], Resource=sub('${Pool.Arn}')),
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${Logs.Arn}'))]})])
 add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
     Role=sub('${Role.Arn}'), Runtime='python3.13', Handler='index.handler', MemorySize=256, Timeout=15,

@@ -33,6 +33,16 @@ class TransactionCanceledException(Exception):
     pass
 
 
+class FakePool:
+    exceptions = types.SimpleNamespace(UserNotFoundException=KeyError,TooManyRequestsException=TimeoutError)
+
+    def __init__(self):
+        self.deleted = []
+
+    def admin_delete_user(self, **request):
+        self.deleted.append(request)
+
+
 class FakeDB:
     exceptions = types.SimpleNamespace(TransactionCanceledException=TransactionCanceledException,
                                        ClientError=RuntimeError)
@@ -53,6 +63,15 @@ class FakeDB:
                 if item_pk == pk and sk.startswith(prefix)]
         return {'Items': rows}
 
+    def scan(self, **_kwargs):
+        return {'Items':[{'PK':pk,'SK':sk} for pk,sk in self.items]}
+
+    def batch_write_item(self, RequestItems):
+        for request in RequestItems['local']:
+            key = request['DeleteRequest']['Key']
+            self.items.pop((key['PK'],key['SK']),None)
+        return {}
+
     @staticmethod
     def check(item, expression, values):
         values = values or {}
@@ -62,6 +81,8 @@ class FakeDB:
             return item is not None and 'attemptNumber' not in item
         if expression == 'classRole = :r':
             return item and item.get('classRole') == values[':r']
+        if expression == 'classRole = :removed':
+            return item and item.get('classRole') == values[':removed']
         if expression == 'attemptNumber = :previous':
             return item and item.get('attemptNumber') == values[':previous']
         if expression == 'revision = :r':
@@ -81,8 +102,8 @@ class FakeDB:
             key = request.get('Key') or request.get('Item')
             item_key = (key['PK'], key['SK'])
             current = changed.get(item_key)
-            if not self.check(current, request.get('ConditionExpression','attribute_not_exists(PK)'),
-                              request.get('ExpressionAttributeValues')):
+            condition = request.get('ConditionExpression')
+            if condition and not self.check(current, condition, request.get('ExpressionAttributeValues')):
                 raise TransactionCanceledException()
             if kind == 'Put':
                 changed[item_key] = copy.deepcopy(request['Item'])
@@ -91,10 +112,14 @@ class FakeDB:
                 current.update(phase=values[':done'], manualEarned=values[':m'],
                                totalEarned=current['autoEarned'] + values[':m'],
                                releasedBy=values[':u'], releasedAt=values[':t'])
+            elif kind == 'Delete':
+                changed.pop(item_key,None)
         self.items = changed
 
 
 db = FakeDB()
+pool = FakePool()
+fake_boto3.client = lambda name: pool if name=='cognito-idp' else db
 api['route'].__globals__['db'] = db
 roster = 'CLASS#n3'
 work = roster + '#ASSIGN#01'
@@ -113,6 +138,8 @@ rules = {
 db.seed(roster,'MEMBER#student',classRole='student',displayName='student')
 db.seed(roster,'MEMBER#legacy-student',classRole='student',displayName='legacy-student')
 db.seed(roster,'MEMBER#teacher',classRole='teacher',displayName='teacher')
+db.seed(roster,'MEMBER#delete-me',classRole='removed',displayName='delete-me')
+db.seed('USER#delete-me',roster)
 db.seed(roster,'ASSIGN#01',phase='OPEN',quizVersion='v1',title='Ôn tập')
 db.seed('QUIZ#n3','v1#PROMPTS',questions=questions)
 db.seed('QUIZ#n3','v1#KEY',rules=rules)
@@ -120,6 +147,9 @@ db.seed(work,'STATE#legacy-student',phase='RELEASED',autoEarned=1,autoMax=1,manu
         manualEarned=0,totalEarned=1,submittedAt='2026-01-01T00:00:00+00:00')
 db.seed(work,'WORK#legacy-student',quizVersion='v1',answers={'q1':'a'},autoScores={'q1':1},
         submittedAt='2026-01-01T00:00:00+00:00',requestId='old-request')
+db.seed(work,'STATE#delete-me',phase='RELEASED',autoEarned=1,autoMax=1,manualMax=0,totalEarned=1)
+db.seed(work,'WORK#delete-me#attempt',answers={'q1':'a'})
+db.seed('MAIL#n3','01#delete-me#notice',student='delete-me')
 
 
 def event(uid, role, method, path, query=None, body=None):
@@ -163,4 +193,9 @@ assert db.items[(work,'WORK#legacy-student#legacy')]['answers'] == {'q1':'a'}
 legacy_overview = api['route'](event('legacy-student','student','GET','/class',{'assignment':'all'}))
 legacy_task = legacy_overview['assignments'][0]
 assert legacy_task['attempts'] == 2 and len(legacy_task['history']) == 2
+
+deleted = api['route'](event('teacher','teacher','POST','/students',body={'uid':'delete-me','permanent':True}))
+assert deleted == {'deleted':True,'username':'delete-me'}
+assert pool.deleted == [{'UserPoolId':'local','Username':'delete-me'}]
+assert not any('delete-me' in pk or 'delete-me' in sk for pk,sk in db.items)
 print('Multiple attempts, scoped scores and teacher grading verified.')

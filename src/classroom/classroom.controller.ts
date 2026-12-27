@@ -384,7 +384,13 @@ function manageStudents(people) {
         finally {change.disabled=false;}
       },s.active?'secondary remove':'secondary');
       change.setAttribute('aria-label',label+' · '+s.name);
-      list.append(group('member',el('b',s.name),change));
+      const actions=group('member-actions',change);
+      if (!s.active) {
+        const remove=button('Xóa vĩnh viễn',()=>permanentlyDelete(s),'danger delete-member');
+        remove.setAttribute('aria-label','Xóa vĩnh viễn · '+s.name);
+        actions.append(remove);
+      }
+      list.append(group('member',el('b',s.name),actions));
     }
     if (!matching.length) list.append(el('p','Không tìm thấy học viên.','note'));
   }
@@ -393,6 +399,37 @@ function manageStudents(people) {
   render();
   box.showModal();
   search.focus();
+
+  function permanentlyDelete(student) {
+    const confirm=document.querySelector('#delete-student');
+    const form=confirm.querySelector('form');
+    const input=form.querySelector('input');
+    const name=form.querySelector('strong');
+    const submit=form.querySelector('.danger');
+    const cancel=form.querySelector('.secondary');
+    const alert=form.querySelector('[role=alert]');
+    name.textContent=student.name;
+    input.value=alert.textContent='';
+    submit.disabled=true;
+    input.oninput=()=>submit.disabled=input.value!==student.name;
+    cancel.onclick=()=>confirm.close();
+    form.onsubmit=async event=>{
+      event.preventDefault();
+      if (input.value!==student.name) return;
+      form.inert=true;
+      alert.textContent='';
+      try {
+        await request('/students',{uid:student.uid,permanent:true});
+        people.splice(people.indexOf(student),1);
+        confirm.close();
+        render();
+        status.textContent='Đã xóa vĩnh viễn '+student.name+' và toàn bộ dữ liệu.';
+      } catch (e) {alert.textContent=e.message;}
+      finally {form.inert=false;}
+    };
+    confirm.showModal();
+    input.focus();
+  }
 }
 function addStudent() {
   const box=document.querySelector('#enroll');

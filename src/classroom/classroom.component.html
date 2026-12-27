@@ -75,6 +75,20 @@
   <div class="member-list"></div>
   <div role="status" class="note"></div>
 </dialog>
+<dialog id="delete-student" aria-labelledby="delete-student-title">
+  <form autocomplete="off">
+    <div class="eyebrow">Hành động không thể hoàn tác</div>
+    <h2 id="delete-student-title">Xóa học viên vĩnh viễn?</h2>
+    <p>Tài khoản đăng nhập, mọi lần làm bài, điểm và nhận xét sẽ bị xóa. Không thể khôi phục.</p>
+    <label for="delete-student-name">Nhập chính xác <strong></strong> để xác nhận</label>
+    <input id="delete-student-name" autocapitalize="none" spellcheck="false" autocomplete="off">
+    <div role="alert"></div>
+    <div class="commands">
+      <button type="button" class="secondary">Quay lại</button>
+      <button class="danger" disabled>Xóa vĩnh viễn</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="edit-task" aria-labelledby="edit-title">
   <form>
     <div class="spread">

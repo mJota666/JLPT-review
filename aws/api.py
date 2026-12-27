@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import time
 import unicodedata
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -42,6 +43,17 @@ def listing(pk, prefix):
                         ExpressionAttributeValues={':pk':encode(pk), ':p':encode(prefix)}, **page)
         for item in rows['Items']:
             yield {k:decode(v) for k,v in item.items()}
+        if not rows.get('LastEvaluatedKey'):
+            return
+        page = {'ExclusiveStartKey':rows['LastEvaluatedKey']}
+
+
+def all_keys():
+    page = {}
+    while True:
+        rows = db.scan(TableName=table,ProjectionExpression='PK, SK',**page)
+        for item in rows['Items']:
+            yield decode(item['PK']),decode(item['SK'])
         if not rows.get('LastEvaluatedKey'):
             return
         page = {'ExclusiveStartKey':rows['LastEvaluatedKey']}
@@ -160,6 +172,43 @@ def enroll_student(body, auth, uid):
     return {'username':name}
 
 
+def delete_student(target, auth):
+    require(isinstance(target,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',target))
+    member = read(roster,'MEMBER#'+target)
+    require(member.get('classRole')=='removed',409)
+    pool = boto3.client('cognito-idp')
+    try:
+        pool.admin_delete_user(UserPoolId=os.environ['POOL'],Username=member['displayName'])
+    except pool.exceptions.UserNotFoundException:
+        pass
+    except pool.exceptions.TooManyRequestsException:
+        raise Invalid(429)
+    keys = set()
+    for pk,sk in all_keys():
+        if pk.startswith(roster+'#ASSIGN#') and (sk in ('STATE#'+target,'WORK#'+target,'REVIEW#'+target)
+          or sk.startswith(('WORK#'+target+'#','REVIEW#'+target+'#','ATTEMPT#'+target+'#'))):
+            keys.add((pk,sk))
+        elif pk=='MAIL#n3':
+            parts = sk.split('#')
+            if len(parts)>1 and parts[1]==target:
+                keys.add((pk,sk))
+    pending = [{'DeleteRequest':{'Key':fields(PK=pk,SK=sk)}} for pk,sk in keys]
+    for attempt in range(5):
+        if not pending:
+            break
+        response = db.batch_write_item(RequestItems={table:pending[:25]})
+        pending = response.get('UnprocessedItems',{}).get(table,[])+pending[25:]
+        if pending:
+            time.sleep(.05*(2**attempt))
+    require(not pending,503)
+    removed = {':removed':encode('removed')}
+    db.transact_write_items(TransactItems=[auth,
+        {'Delete':dict(TableName=table,Key=fields(PK=roster,SK='MEMBER#'+target),
+                       ConditionExpression='classRole = :removed',ExpressionAttributeValues=removed)},
+        {'Delete':dict(TableName=table,Key=fields(PK='USER#'+target,SK=roster))}])
+    return {'deleted':True,'username':member['displayName']}
+
+
 def edit_assignment(event, method, auth, task, number):
     require(number in ('03','04','05','06','07') and task['phase'] in ('OPEN','LOCKED'),400)
     quiz, version = task.get('quizPK','QUIZ#n3'), task['quizVersion']
@@ -221,6 +270,9 @@ def route(event):
     if (method,path)==('POST','/students'):
         require(teacher,403)
         body = payload(event)
+        if set(body)=={'uid','permanent'}:
+            require(body['permanent'] is True and body['uid']!=uid,403)
+            return delete_student(body['uid'],auth)
         if set(body)=={'uid','active'}:
             target, active = body['uid'], body['active']
             require(isinstance(target,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',target) and type(active) is bool)

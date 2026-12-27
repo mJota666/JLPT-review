@@ -30,7 +30,7 @@ page.setDefaultTimeout(3000);
    ...["Thời điểm và trình tự","Mục đích và nỗ lực","Suy đoán và truyền đạt","Điều kiện và nhượng bộ","Nguyên nhân và kết quả"].map((title,i)=>({
      number:'0'+(i+3),title,manual:0,count:10,version:'V#0'+(i+3)+'-1'}))];
  const results={};
- const people=[{name:'test-student',uid:'test-s',active:true}];
+ const people=[{name:'test-student',uid:'test-s',active:true},{name:'delete-student',uid:'delete-s',active:false}];
  const edits={};
  for(const task of tasks.slice(1)) edits[task.number]={title:task.title,locked:false,revision:0,
    questions:bank.slice(0,10).map(q=>({prompt:q.prompt,choices:q.choices,correct:q.choices.indexOf(q.answer),why:q.why}))};
@@ -43,10 +43,18 @@ page.setDefaultTimeout(3000);
    const req=route.request(),key=new URL(req.url()).pathname;
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
 
+   if(key==='/students' && req.postDataJSON().permanent){
+     assert.equal(record.role,'teacher');
+     const index=people.findIndex(s=>s.uid===req.postDataJSON().uid);
+     assert.ok(index>=0&&!people[index].active);
+     const [deleted]=people.splice(index,1);
+     return route.fulfill({json:{deleted:true,username:deleted.name}});
+   }
    if(key==='/students' && 'active' in req.postDataJSON()){
      assert.equal(record.role,'teacher');
-     people[0].active=req.postDataJSON().active;
-     return route.fulfill({json:{active:people[0].active}});
+     const person=people.find(s=>s.uid===req.postDataJSON().uid);
+     person.active=req.postDataJSON().active;
+     return route.fulfill({json:{active:person.active}});
    }
    if(key==='/students'){
      assert.equal(record.role,'teacher');
@@ -204,8 +212,18 @@ page.setDefaultTimeout(3000);
  await click('.member .remove');
  await click('#confirm .primary');
  await page.waitForSelector('.member .secondary:not(.remove)');
- await click('.member button');await click('#confirm .primary');
+ await page.locator('.member').filter({hasText:'test-student'}).getByRole('button',{name:/Thêm lại/}).click();
+ await click('#confirm .primary');
  await page.waitForSelector('.member .remove');
+ const deleting=page.locator('.member').filter({hasText:'delete-student'});
+ await deleting.getByRole('button',{name:/Xóa vĩnh viễn/}).click();
+ await page.waitForSelector('#delete-student[open]');
+ await page.fill('#delete-student input','wrong');
+ assert.equal(await page.locator('#delete-student .danger').isDisabled(),true);
+ await page.fill('#delete-student input','delete-student');
+ await click('#delete-student .danger');
+ await page.waitForSelector('#delete-student[open]',{state:'detached'});
+ assert.equal(await page.locator('.member').filter({hasText:'delete-student'}).count(),0);
  await click('#members .secondary');
  assert.equal(await page.locator('.edit-task').count(),5);
  await click('.edit-task');
