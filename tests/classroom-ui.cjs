@@ -21,7 +21,11 @@ page.setDefaultTimeout(3000);
    r.scores[k]=i<4?0:1;r.solutions[k]={answer:q.answer,why:q.why};
    r.answers[k]=q.parts?q.parts.map((p,i)=>String(i)):q.choices?'0':q.answer;
  });
- const t={name:'teacher01',role:'teacher',students:[{name:'student01',uid:'test-s',state},{name:'student02',uid:'test2',state:{...state,phase:'RELEASED',totalEarned:37}},{name:'student03'},{name:'student04'},{name:'student05'}]};
+ const t={name:'teacher01',role:'teacher',students:[
+   {name:'student01',uid:'test-s',attemptId:'try-2',state:{...state,attemptNumber:2}},
+   {name:'student01',uid:'test-s',attemptId:'try-1',state:{...state,phase:'RELEASED',totalEarned:37,attemptNumber:1}},
+   {name:'student02',uid:'test2',state:{...state,phase:'RELEASED',totalEarned:37}},{name:'student03',uid:'test3'},
+   {name:'student04',uid:'test4'},{name:'student05',uid:'test5'}]};
  const tasks=[{number:'01',title:'Ôn ngữ pháp',manual:10,count:40,version:s.version},
    ...["Thời điểm và trình tự","Mục đích và nỗ lực","Suy đoán và truyền đạt","Điều kiện và nhượng bộ","Nguyên nhân và kết quả"].map((title,i)=>({
      number:'0'+(i+3),title,manual:0,count:10,version:'V#0'+(i+3)+'-1'}))];
@@ -257,6 +261,12 @@ page.setDefaultTimeout(3000);
  await click('#enroll .secondary');
  await w(1360);
  await click('.dashboard-actions .primary');
+ assert.equal(await page.locator('.student').count(),5);
+ assert.equal(await page.locator('.student').first().locator('.attempt-select option').count(),2);
+ assert.equal(await page.locator('.student').first().locator('.avatar').textContent(),'ST');
+ await w(390);
+ assert.equal(await page.locator('.student-columns').isVisible(),false);
+ await w(1360);
  await click('.student .primary');await page.waitForSelector('.grade');
 
  await click('.grade button:nth-of-type(2)');

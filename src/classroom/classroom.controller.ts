@@ -175,36 +175,78 @@ function roster({students,number,title}) {
   search.setAttribute('aria-label','Tìm học viên');
   const rows=group('rows');
   const filters=['Tất cả','Chờ chấm','Đã trả điểm','Chưa nộp'];
-  const matches=(s,i)=>!i||outcome(s.state)===filters[i];
-  students.sort((a,b)=>a.name.localeCompare(b.name));
+  const people=[...students.reduce((map,row)=>{
+    const person=map.get(row.uid)||{uid:row.uid,name:row.name,attempts:[]};
+    if (row.state) person.attempts.push(row);
+    map.set(row.uid,person);
+    return map;
+  },new Map()).values()];
+  const personStatus=person=>person.attempts.some(a=>a.state.phase==='PENDING')?'Chờ chấm':
+    person.attempts.length?'Đã trả điểm':'Chưa nộp';
+  const matches=(person,i)=>!i||personStatus(person)===filters[i];
+  const rank={'Chờ chấm':0,'Chưa nộp':1,'Đã trả điểm':2};
+  people.sort((a,b)=>rank[personStatus(a)]-rank[personStatus(b)]||a.name.localeCompare(b.name));
   let active=0;
   function draw() {
     [...tabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
     rows.replaceChildren();
-    for (const s of students.filter(s=>matches(s,active)&&s.name.toLowerCase().includes(search.value.toLowerCase().trim()))) {
-      const identity=group('person-copy',el('b',s.name));
-      if (s.state) identity.append(el('small','Lần '+(s.state.attemptNumber||1),'note'));
-      const row=group('student',group('person',el('span',s.name.slice(-2),'avatar'),identity),
-        el('span',outcome(s.state),'badge '+(s.state?.phase||'')),el('strong',points(s.state)));
-      if (s.state) {
-        const pending=s.state.phase==='PENDING';
-        row.append(action(pending?'Chấm bài':'Xem bài',async()=>{
+    const visible=people.filter(person=>matches(person,active)&&person.name.toLowerCase().includes(search.value.toLowerCase().trim()));
+    for (const person of visible) {
+      const letters=person.name.replace(/[^a-z]/gi,'');
+      const identity=group('person-copy',el('b',person.name));
+      identity.append(el('small',person.attempts.length?person.attempts.length+' lần làm':'Chưa có bài nộp','note'));
+      const attempts=person.attempts.sort((a,b)=>(b.state.attemptNumber||1)-(a.state.attemptNumber||1));
+      let selected=attempts.findIndex(a=>a.state.phase==='PENDING');
+      if (selected<0) selected=0;
+      const attemptCell=group('attempt-cell');
+      if (attempts.length>1) {
+        const select=el('select','','attempt-select');
+        select.setAttribute('aria-label','Chọn lần làm của '+person.name);
+        attempts.forEach((attempt,i)=>{
+          const option=el('option','Lần '+(attempt.state.attemptNumber||i+1));
+          option.value=String(i);
+          option.selected=i===selected;
+          select.append(option);
+        });
+        select.onchange=()=>{selected=Number(select.value);renderAttempt();};
+        attemptCell.append(select);
+      } else if (attempts.length) attemptCell.append(el('span','Lần '+(attempts[0].state.attemptNumber||1),'attempt-number'));
+      else attemptCell.append(el('span','—','attempt-number empty-value'));
+      const badge=el('span','Chưa nộp','badge');
+      const score=el('strong','—','student-score');
+      const open=action('',async()=>{
+          const attempt=attempts[selected];
+          if (!attempt) return;
           app.inert=true;
-          const attempt=s.attemptId?'&attempt='+encodeURIComponent(s.attemptId):'';
-          try {show(await request('/review/'+s.uid+'?assignment='+number+attempt),s.uid);} finally {app.inert=false;}
-        },pending?'primary':'secondary'));
+          const query=attempt.attemptId?'&attempt='+encodeURIComponent(attempt.attemptId):'';
+          try {show(await request('/review/'+person.uid+'?assignment='+number+query),person.uid);} finally {app.inert=false;}
+      });
+      function renderAttempt() {
+        const attempt=attempts[selected];
+        const pending=attempt?.state.phase==='PENDING';
+        badge.textContent=attempt?outcome(attempt.state):'Chưa nộp';
+        badge.className='badge '+(attempt?.state.phase||'');
+        score.textContent=attempt?points(attempt.state):'—';
+        open.hidden=!attempt;
+        open.textContent=pending?'Chấm bài':'Xem bài';
+        open.className=pending?'primary':'secondary';
       }
+      renderAttempt();
+      const row=group('student',group('person',el('span',(letters.slice(0,2)||person.name.slice(0,2)).toUpperCase(),'avatar'),identity),
+        attemptCell,badge,score,open);
       rows.append(row);
     }
     if (!rows.childElementCount) rows.append(el('p','Không có học viên phù hợp.','empty'));
   }
   filters.forEach((text,i)=>{
     const b=button(text,()=>{active=i;draw();},'tab');
-    b.append(el('span',String(students.filter(s=>matches(s,i)).length)));
+    b.append(el('span',String(people.filter(person=>matches(person,i)).length)));
     tabs.append(b);
   });
   search.oninput=draw;
-  app.append(header,group('paper roster',group('filters-row',tabs,search),rows));
+  const columns=group('student-columns',el('span','Học viên'),el('span','Lần làm'),el('span','Trạng thái'),
+    el('span','Điểm'),el('span','Thao tác'));
+  app.append(header,group('paper roster',group('filters-row',tabs,search),columns,rows));
   draw();
 }
 
