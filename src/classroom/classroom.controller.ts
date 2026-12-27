@@ -138,6 +138,19 @@ function button(text,fn,cls='secondary') {
   b.onclick=fn;
   return b;
 }
+function breadcrumb(number) {
+  const nav=el('nav','','breadcrumb eyebrow');
+  nav.setAttribute('aria-label','Điều hướng bài tập');
+  const back=el('a','JLPT N3','classroom-back');
+  back.href='./classroom.html';
+  back.onclick=e=>{
+    e.preventDefault();
+    if (history.state?.number) history.back();
+    else refresh().catch(error);
+  };
+  nav.append(back,el('span','/','breadcrumb-separator'),el('span',lessonName(number)));
+  return nav;
+}
 async function refresh() {
   const data=await request('/class?assignment='+(history.state?.number||'all'));
   document.querySelector('#identity').textContent=data.name;
@@ -154,7 +167,7 @@ function points(s) {
 function roster({students,number,title}) {
   const reload=action('Làm mới',refresh);
   reload.prepend(icon('reload'));
-  const header=group('heading',group('',el('div','JLPT N3　/　'+lessonName(number),'eyebrow'),el('h1',title)),button('Về lớp',()=>history.back()),reload);
+  const header=group('heading',group('',breadcrumb(number),el('h1',title)),button('Về lớp',()=>history.back()),reload);
   const tabs=group('tabs');
   const search=el('input');
   search.type='search';
@@ -584,7 +597,7 @@ function lesson(data,student,notes) {
   const open=button('Mục lục',()=>menu.showModal(),'secondary mobile');
   open.setAttribute('aria-haspopup','dialog');
   open.prepend(icon('grid'));
-  const head=group('heading',group('',el('div','JLPT N3　/　'+lessonName(data.number),'eyebrow'),
+  const head=group('heading',group('',breadcrumb(data.number),
     el('h1',student?data.name:state?'Kết quả của bạn':data.title)),open);
   if (!student) {
     const back=button('Về lớp',()=>history.back(),'secondary');
