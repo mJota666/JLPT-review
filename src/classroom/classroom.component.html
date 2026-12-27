@@ -91,6 +91,25 @@
     </div>
   </form>
 </dialog>
+<dialog id="attempt-types" aria-labelledby="attempt-types-title">
+  <form method="dialog">
+    <div class="eyebrow">Chọn nội dung luyện tập</div>
+    <h2 id="attempt-types-title">Bạn muốn làm dạng nào?</h2>
+    <p class="note">Chọn toàn bộ bài hoặc tập trung vào một dạng câu hỏi.</p>
+    <div class="attempt-options"></div>
+    <div class="commands">
+      <button class="secondary" value="cancel">Hủy</button>
+      <button class="primary ready" value="start">Bắt đầu</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="attempt-history" aria-labelledby="attempt-history-title">
+  <div class="spread">
+    <div><div class="eyebrow">Kết quả đã lưu</div><h2 id="attempt-history-title">Lịch sử làm bài</h2></div>
+    <form method="dialog"><button class="secondary">Đóng</button></form>
+  </div>
+  <div class="attempt-history-list"></div>
+</dialog>
 <dialog id="confirm" aria-labelledby="confirm-title">
   <h2 id="confirm-title"></h2><p></p>
   <form method="dialog"><button class="secondary" value="cancel" autofocus>Quay lại</button><button class="primary" value="ok"></button></form>

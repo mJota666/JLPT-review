@@ -25,6 +25,9 @@ header = b64decode('')  # Filled by pilot.py for the inline Lambda.
 
 def content(notice):
     student, lesson, title = (notice[k]['S'] for k in ('student','lesson','title'))
+    attempt = notice.get('attemptNumber',{}).get('N')
+    if attempt:
+        lesson += ' · Lần ' + attempt
     url = os.environ['CLASS_URL']
     when = notice.get('submittedAt',{}).get('S')
     if when:

@@ -96,7 +96,11 @@ def overview(uid, teacher, active):
                     count=task.get('questionCount',40), manual=task.get('writingCount',10))
         item['locked'] = task['phase']=='LOCKED'
         if teacher:
-            phases = [row['phase'] for row in listing(partition, 'STATE#') if row['SK'][6:] in active]
+            attempts = list(listing(partition, 'ATTEMPT#'))
+            phases = [row['phase'] for row in attempts if row['SK'].split('#')[1] in active]
+            attempted = {row['SK'].split('#')[1] for row in attempts}
+            phases.extend(row['phase'] for row in listing(partition, 'STATE#')
+                          if row['SK'][6:] in active and row['SK'][6:] not in attempted)
             item.update(submitted=len(phases), pending=phases.count('PENDING'))
         else:
             state = read(partition, 'STATE#'+uid)
@@ -104,8 +108,17 @@ def overview(uid, teacher, active):
                 continue
             if state:
                 item['state'] = {k:v for k,v in state.items() if k not in ('PK','SK','releasedBy')}
+                item['attempts'] = state.get('attemptNumber',1)
+                history = []
+                for row in listing(partition,'ATTEMPT#'+uid+'#'):
+                    attempt_id = row['SK'].split('#',2)[2]
+                    history.append({**{k:v for k,v in row.items() if k not in ('PK','SK','releasedBy')},
+                                    'attemptId':attempt_id})
+                if history:
+                    item['history'] = sorted(history,key=lambda row:row['submittedAt'],reverse=True)
                 if state['phase']=='RELEASED' and state['manualMax']:
-                    marks = read(partition,'REVIEW#'+uid).get('marks',{})
+                    suffix = '#'+state['attemptId'] if state.get('attemptId') else ''
+                    marks = read(partition,'REVIEW#'+uid+suffix).get('marks',{})
                     item['feedback'] = any(m['feedback'].strip() for m in marks.values())
         yield item
 
@@ -242,10 +255,23 @@ def route(event):
     info.update(number=number,title=task.get('title','Ôn ngữ pháp'))
     quiz = task.get('quizPK','QUIZ#n3')
     if teacher and (method,path) == ('GET','/class'):
+        attempts = {}
+        for row in listing(work,'ATTEMPT#'):
+            target, attempt = row['SK'].split('#')[1:3]
+            attempts.setdefault(target,[]).append((attempt,row))
         states = {row['SK'][6:]:row for row in listing(work,'STATE#')}
-        info['students'] = [dict(uid=row['SK'][7:], name=row['displayName'],
-                                 state=states.get(row['SK'][7:])) for row in listing(roster,'MEMBER#')
-                            if row['classRole']=='student']
+        students = []
+        for row in listing(roster,'MEMBER#'):
+            if row['classRole']!='student':
+                continue
+            target = row['SK'][7:]
+            history = sorted(attempts.get(target,[]),key=lambda pair:pair[1]['submittedAt'],reverse=True)
+            if history:
+                students.extend(dict(uid=target,name=row['displayName'],attemptId=attempt,state=state)
+                                for attempt,state in history)
+            else:
+                students.append(dict(uid=target,name=row['displayName'],state=states.get(target)))
+        info['students'] = students
         return info
 
     if teacher:
@@ -259,42 +285,112 @@ def route(event):
         require((method,path) in [('GET','/class'),('POST','/submit')],403)
         target = uid
 
-    version = task['quizVersion']
-    stateKey, workKey, reviewKey = 'STATE#'+target,'WORK#'+target,'REVIEW#'+target
-    state = read(work,stateKey)
+    params = event.get('queryStringParameters') or {}
+    requested = params.get('attempt')
+    if requested and requested!='new':
+        require(re.fullmatch('[a-zA-Z0-9-]{1,64}',requested),400)
+    latestKey = 'STATE#'+target
+    latest = read(work,latestKey)
+    new_submission = not teacher and (requested=='new' or method=='POST')
+    attempt = requested if requested not in (None,'new') else None
+    if not attempt and latest and not new_submission:
+        attempt = latest.get('attemptId')
+    suffix = '#'+attempt if attempt else ''
+    stateKey, workKey, reviewKey = ('ATTEMPT#'+target+suffix if attempt else latestKey,
+                                    'WORK#'+target+suffix,'REVIEW#'+target+suffix)
+    state = {} if new_submission else (read(work,stateKey) if attempt else latest)
     require(not teacher or state,404)
     require(teacher or state or task['phase']=='OPEN',403)
     saved = read(work,workKey) if state else {}
+    version = task['quizVersion']
     if saved:
         version = saved['quizVersion']
     questions = read(quiz,version+'#PROMPTS')['questions']
+    selected = saved.get('selectedTypes') if saved else None
+    if selected:
+        questions = [q for q in questions if q['type'] in selected]
+        info['selectedTypes'] = selected
+    if state:
+        info.update(attemptId=attempt,attemptNumber=state.get('attemptNumber',1))
     info.update(questions=questions, version=version)
     if not teacher and method=='GET' and not state:
         return info
     rules = read(quiz,version+'#KEY')['rules']
+    if selected:
+        rules = {q['id']:rules[q['id']] for q in questions}
     now = datetime.now(timezone.utc).isoformat()
     if method=='POST':
         body = payload(event)
         if not teacher:
-            require(set(body)=={'answers','requestId','version'})
+            require(set(body)=={'answers','requestId','version','types'})
             require(body['version']==version,409)
             token = body['requestId']
             require(isinstance(token,str) and re.fullmatch('[a-zA-Z0-9-]{1,64}',token))
-            if state:
-                require(saved['requestId']==token and saved['answers']==body['answers'],409)
+            attemptSuffix = '#'+token
+            attemptWorkKey, attemptStateKey = 'WORK#'+target+attemptSuffix,'ATTEMPT#'+target+attemptSuffix
+            existing = read(work,attemptWorkKey)
+            if existing:
+                require(existing['answers']==body['answers'] and existing.get('selectedTypes')==body['types'],409)
+                saved = existing
+                state = read(work,attemptStateKey)
+                require(state,409)
+                attempt, workKey, stateKey, reviewKey = token,attemptWorkKey,attemptStateKey,'REVIEW#'+target+attemptSuffix
+                version = saved['quizVersion']
+                questions = read(quiz,version+'#PROMPTS')['questions']
+                selected = saved['selectedTypes']
+                questions = [q for q in questions if q['type'] in selected]
+                all_rules = read(quiz,version+'#KEY')['rules']
+                rules = {q['id']:all_rules[q['id']] for q in questions}
             else:
+                available = list(dict.fromkeys(q['type'] for q in questions))
+                selected = body['types']
+                require(isinstance(selected,list) and selected and len(selected)==len(set(selected))
+                        and all(isinstance(kind,str) and kind in available for kind in selected))
+                questions = [q for q in questions if q['type'] in selected]
+                rules = {q['id']:rules[q['id']] for q in questions}
                 scores = grade(questions,rules,body['answers'])
-                saved = dict(quizVersion=version,answers=body['answers'],autoScores=scores,submittedAt=now,requestId=token)
+                previous = latest.get('attemptNumber',1 if latest else 0)
+                attemptNumber = previous+1
+                saved = dict(quizVersion=version,answers=body['answers'],autoScores=scores,submittedAt=now,
+                             requestId=token,selectedTypes=selected)
                 state = dict(phase='PENDING',autoEarned=sum(scores.values()),autoMax=len(scores),
-                             manualMax=len(rules)-len(scores),submittedAt=now)
+                             manualMax=len(rules)-len(scores),submittedAt=now,attemptId=token,
+                             attemptNumber=attemptNumber,selectedTypes=selected)
                 if not state['manualMax']:
                     state.update(phase='RELEASED',manualEarned=0,totalEarned=state['autoEarned'],releasedAt=now)
                 taskGuard = guard(roster,assignment,'phase = :s AND quizVersion = :v AND (attribute_not_exists(dueAt) OR dueAt >= :now)',
                                   {':s':encode('OPEN'),':v':encode(version),':now':encode(now)})
                 lesson = 'Bài 1 & 2' if number=='01' else 'Bài '+str(int(number))
-                notice = put('MAIL#n3',number+'#'+uid,student=user['displayName'],lesson=lesson,title=info['title'],
-                             submittedAt=now,phase=state['phase'])
-                db.transact_write_items(TransactItems=[auth,taskGuard,put(work,workKey,**saved),put(work,stateKey,**state),notice])
+                notice = put('MAIL#n3',number+'#'+uid+'#'+token,student=user['displayName'],lesson=lesson,
+                             title=info['title'],submittedAt=now,phase=state['phase'],attemptNumber=attemptNumber)
+                latestPut = {'Put':dict(TableName=table,Item=fields(PK=work,SK=latestKey,**state))}
+                if latest:
+                    if 'attemptNumber' in latest:
+                        latestPut['Put'].update(ConditionExpression='attemptNumber = :previous',
+                                                ExpressionAttributeValues={':previous':encode(previous)})
+                    else:
+                        latestPut['Put']['ConditionExpression']='attribute_exists(PK) AND attribute_not_exists(attemptNumber)'
+                else:
+                    latestPut['Put']['ConditionExpression']='attribute_not_exists(PK)'
+                writes = [auth,taskGuard]
+                if latest and not latest.get('attemptId'):
+                    legacy_saved = read(work,'WORK#'+target)
+                    if legacy_saved:
+                        legacy_types = list(dict.fromkeys(q['type'] for q in read(quiz,legacy_saved['quizVersion']+'#PROMPTS')['questions']))
+                        legacy_state = {k:v for k,v in latest.items() if k not in ('PK','SK')}
+                        legacy_state.update(attemptId='legacy',attemptNumber=1,selectedTypes=legacy_types)
+                        legacy_work = {k:v for k,v in legacy_saved.items() if k not in ('PK','SK')}
+                        legacy_work['selectedTypes'] = legacy_types
+                        writes.extend([put(work,'WORK#'+target+'#legacy',**legacy_work),
+                                       put(work,'ATTEMPT#'+target+'#legacy',**legacy_state)])
+                        legacy_review = read(work,'REVIEW#'+target)
+                        if legacy_review:
+                            writes.append(put(work,'REVIEW#'+target+'#legacy',
+                                              **{k:v for k,v in legacy_review.items() if k not in ('PK','SK')}))
+                writes.extend([put(work,attemptWorkKey,**saved),put(work,attemptStateKey,**state),latestPut,notice])
+                db.transact_write_items(TransactItems=writes)
+                attempt, workKey, stateKey, reviewKey = token,attemptWorkKey,attemptStateKey,'REVIEW#'+target+attemptSuffix
+                info.update(attemptId=attempt,attemptNumber=attemptNumber,selectedTypes=selected,questions=questions)
         else:
             require(state['phase']=='PENDING' and state['manualMax'],409)
             require(set(body)=={'marks','revision','release'} and type(body['release']) is bool)
@@ -317,11 +413,20 @@ def route(event):
                     ConditionExpression='phase = :p',
                     UpdateExpression='SET phase = :done, manualEarned = :m, totalEarned = autoEarned + :m, releasedBy = :u, releasedAt = :t',
                     ExpressionAttributeValues={**pending,':done':encode('RELEASED'),':m':encode(total),':u':encode(uid),':t':encode(now)})}
-            db.transact_write_items(TransactItems=[auth,review,action])
+            writes = [auth,review,action]
+            if attempt and latest.get('attemptId')==attempt:
+                if body['release']:
+                    writes.append({'Update':dict(TableName=table,Key=fields(PK=work,SK=latestKey),
+                        ConditionExpression='attemptId = :a AND phase = :p',
+                        UpdateExpression='SET phase = :done, manualEarned = :m, totalEarned = autoEarned + :m, releasedBy = :u, releasedAt = :t',
+                        ExpressionAttributeValues={':a':encode(attempt),**pending,':done':encode('RELEASED'),
+                                                   ':m':encode(total),':u':encode(uid),':t':encode(now)})})
+            db.transact_write_items(TransactItems=writes)
             state = read(work,stateKey)
 
     info.update(state={k:v for k,v in state.items() if k not in ('PK','SK','releasedBy')},
                 answers=saved['answers'],scores=saved['autoScores'])
+    info.update(attemptId=attempt,attemptNumber=state.get('attemptNumber',1),selectedTypes=saved.get('selectedTypes'))
     released = state['phase']=='RELEASED'
     info['solutions'] = {i:{'answer':rule['answer'],'why':rule['why']} for i,rule in rules.items()
                          if teacher or released or i in saved['autoScores']}

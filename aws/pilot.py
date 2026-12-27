@@ -64,6 +64,7 @@ mail_policy = dict(Effect='Allow',Action='ses:SendEmail',
                'Null':{'ses:Recipients':'false'}})
 image = b64encode((here / 'email-header.jpg').read_bytes()).decode('ascii')
 worker = (here / 'notify.py').read_text(encoding='utf8').replace("b64decode('')",f"b64decode('{image}')")
+# ponytail: Inline template stays under CloudFormation's direct-upload limit; move Lambda code to S3 when it grows again.
 resources['Classroom']['Properties']['StreamSpecification'] = {'StreamViewType':'KEYS_ONLY'}
 stream = sub('${Classroom.StreamArn}')
 add('NotifyLogs', 'Logs::LogGroup', LogGroupName=sub('/aws/lambda/${AWS::StackName}-notify'), RetentionInDays=7)

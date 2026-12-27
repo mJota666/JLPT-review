@@ -60,6 +60,7 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     send = runpy.run_path('aws/notify.py')['handler']
     db.get_item.return_value = {'Item':{k:{'S':v} for k,v in dict(student='learner',lesson='Bài 1 & 2',
         title='<img src=bad>',phase='PENDING',submittedAt='2026-12-20T18:15:00+00:00',answers='private').items()}}
+    db.get_item.return_value['Item']['attemptNumber'] = {'N':'2'}
     send(event('INSERT'),None)
     message = ses.send_email.call_args.kwargs
     assert message['Destination']=={'BccAddresses':['one@example.org','two@example.org']}
@@ -67,7 +68,7 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     html = simple['Body']['Html']['Data']
     assert '01:15 · 21/12/2026' in html and 'tự luận' in html
     assert '&lt;img src=bad&gt;' in html and '<img src=bad>' not in html
-    assert 'Bài 1 &amp; 2' in html and 'private' not in str(message)
+    assert 'Bài 1 &amp; 2 · Lần 2' in html and 'private' not in str(message)
     assert 'cid:'+simple['Attachments'][0]['ContentId'] in html
     assert os.environ['CLASS_URL'] in simple['Body']['Text']['Data']
     sns.publish.assert_called_once()

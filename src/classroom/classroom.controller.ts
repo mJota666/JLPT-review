@@ -182,13 +182,16 @@ function roster({students,number,title}) {
     [...tabs.children].forEach((b,i)=>b.setAttribute('aria-pressed',i===active));
     rows.replaceChildren();
     for (const s of students.filter(s=>matches(s,active)&&s.name.toLowerCase().includes(search.value.toLowerCase().trim()))) {
-      const row=group('student',group('person',el('span',s.name.slice(-2),'avatar'),el('b',s.name)),
+      const identity=group('person-copy',el('b',s.name));
+      if (s.state) identity.append(el('small','Lần '+(s.state.attemptNumber||1),'note'));
+      const row=group('student',group('person',el('span',s.name.slice(-2),'avatar'),identity),
         el('span',outcome(s.state),'badge '+(s.state?.phase||'')),el('strong',points(s.state)));
       if (s.state) {
         const pending=s.state.phase==='PENDING';
         row.append(action(pending?'Chấm bài':'Xem bài',async()=>{
           app.inert=true;
-          try {show(await request('/review/'+s.uid+'?assignment='+number),s.uid);} finally {app.inert=false;}
+          const attempt=s.attemptId?'&attempt='+encodeURIComponent(s.attemptId):'';
+          try {show(await request('/review/'+s.uid+'?assignment='+number+attempt),s.uid);} finally {app.inert=false;}
         },pending?'primary':'secondary'));
       }
       rows.append(row);
@@ -546,7 +549,7 @@ function dashboard(data) {
       else if (task.pending) detail.append(el('span',task.pending+' chờ chấm','badge PENDING'));
       else detail.append(el('span',task.manual?'Có tự luận':'Chấm tự động','note'));
     } else if (state) {
-      detail.append(el('b',points(state)),el('span',outcome(state),'badge '+state.phase));
+      detail.append(el('b',points(state)),el('span',outcome(state)+' · Lần '+(task.attempts||1),'badge '+state.phase));
     } else {
       const meter=el('progress');
       meter.max=task.count;
@@ -555,6 +558,13 @@ function dashboard(data) {
       detail.append(el('span',done?done+'/'+task.count+' câu':'Chưa làm'),meter);
     }
     const actions=group('dashboard-actions',open);
+    if (!teacher && state && !locked) {
+      const retry=action('Làm lại',()=>openTask(number,false,true),'secondary retry-task');
+      retry.setAttribute('aria-label','Làm lại · '+lessonName(number));
+      actions.prepend(retry);
+      if (task.history?.length>1) actions.prepend(action('Lịch sử ('+task.history.length+')',
+        ()=>showAttemptHistory(task),'secondary attempt-history'));
+    }
     if (teacher && ['03','04','05','06','07'].includes(number)) {
       const edit=action('Chỉnh sửa',()=>editTask(number),'secondary edit-task');
       edit.setAttribute('aria-label','Chỉnh sửa '+lessonName(number));
@@ -566,10 +576,58 @@ function dashboard(data) {
   }
   app.append(group('dashboard',head,list));
 }
-async function openTask(number,notes=false) {
+function chooseTypes(questions) {
+  const types=[...new Set(questions.map(q=>q.type))];
+  if (types.length<=2) return Promise.resolve(types);
+  const box=document.querySelector('#attempt-types');
+  const options=box.querySelector('.attempt-options');
+  const choices=[['all','Làm toàn bộ','Tất cả '+questions.length+' câu'],
+    ...types.map(type=>[type,labels[type],questions.filter(q=>q.type===type).length+' câu'])];
+  options.replaceChildren(...choices.map(([value,title,count],i)=>{
+    const input=el('input');
+    input.type='radio'; input.name='attempt-type'; input.value=value; input.checked=i===0;
+    const copy=group('attempt-option-copy',el('b',title),el('small',count));
+    const label=el('label','','attempt-option');
+    label.append(input,copy);
+    return label;
+  }));
+  box.returnValue='';
+  box.showModal();
+  return new Promise(resolve=>{box.onclose=()=>{
+    if (box.returnValue!=='start') return resolve(null);
+    const value=options.querySelector(':checked').value;
+    resolve(value==='all'?types:[value]);
+  }});
+}
+function showAttemptHistory(task) {
+  const box=document.querySelector('#attempt-history');
+  const list=box.querySelector('.attempt-history-list');
+  list.replaceChildren(...task.history.map(item=>{
+    const open=action('Xem kết quả',async()=>{
+      box.close();
+      app.inert=true;
+      try {
+        const data=await request('/class?assignment='+task.number+'&attempt='+encodeURIComponent(item.attemptId));
+        history.pushState({number:task.number},'','#bai-'+task.number);
+        show(data);
+      } finally {app.inert=false;}
+    },'secondary');
+    return group('attempt-history-row',group('',el('b','Lần '+item.attemptNumber),
+      el('span',outcome(item)+' · '+points(item),'note')),open);
+  }));
+  box.showModal();
+}
+async function openTask(number,notes=false,fresh=false) {
   app.inert=true;
   try {
-    const data=await request('/class?assignment='+number);
+    const data=await request('/class?assignment='+number+(fresh?'&attempt=new':''));
+    if (!data.state && !data.students) {
+      const stored=JSON.parse(sessionStorage.getItem(draftId(data))||'null');
+      const selected=stored?.selectedTypes||await chooseTypes(data.questions);
+      if (!selected) return;
+      data.selectedTypes=selected;
+      data.questions=data.questions.filter(q=>selected.includes(q.type));
+    }
     history.pushState({number},'','#bai-'+number);
     show(data,null,notes);
   } finally {app.inert=false;}
@@ -645,6 +703,8 @@ function lesson(data,student,notes) {
     const score=el('strong',points(state));
     const pending=state.phase==='PENDING';
     const summary=group('score',score,el('span',pending?'Điểm tự động':'Điểm chính thức'));
+    summary.append(el('span','Lần '+(data.attemptNumber||1),'badge'));
+    if (!student) summary.append(action('Làm lại',()=>openTask(data.number,false,true),'secondary retry-task'));
     if (!student && pending) summary.append(reload);
     if (pending) summary.append(el('span',edit?'Đang chấm phần đặt câu':'Chờ giáo viên chấm '+state.manualMax+' câu viết','badge PENDING'));
     else if (state.manualMax) summary.append(el('span','Đặt câu · '+state.manualEarned+'/'+state.manualMax));
@@ -675,7 +735,7 @@ function lesson(data,student,notes) {
     const value=edit?marked-state.autoMax:marked;
     const total=edit?state.manualMax:questions.length;
     if (!state) {
-      try {sessionStorage.setItem(draftKey,JSON.stringify({...draft,current,done:marked}));}
+      try {sessionStorage.setItem(draftKey,JSON.stringify({...draft,current,done:marked,selectedTypes:data.selectedTypes||groups}));}
       catch {hint.textContent='Không lưu được bản nháp. Giữ trang này mở.';}
     }
     const meter=el('progress');
@@ -767,12 +827,14 @@ function lesson(data,student,notes) {
     app.inert=true;
     try {
       if (!state) {
-        const result=await request('/submit?assignment='+data.number,{answers,requestId:draft.requestId,version:data.version});
+        const result=await request('/submit?assignment='+data.number,{answers,requestId:draft.requestId,
+          version:data.version,types:data.selectedTypes||groups});
         sessionStorage.removeItem(draftKey);
         show(result);
       } else {
         const marks=Object.fromEntries(Object.entries(data.marks).filter(([,v])=>v.points!=null));
-        const result=await request('/review/'+student+'?assignment='+data.number,{marks,release,revision:data.revision});
+        const attempt=data.attemptId?'&attempt='+encodeURIComponent(data.attemptId):'';
+        const result=await request('/review/'+student+'?assignment='+data.number+attempt,{marks,release,revision:data.revision});
         dirty=false;
         if (release) show(result,student);
         else {data.revision=result.revision;hint.textContent='Đã lưu bản nháp.';}
