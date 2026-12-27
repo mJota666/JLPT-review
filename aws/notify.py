@@ -16,7 +16,7 @@ import boto3
 db = boto3.client('dynamodb')
 sns = boto3.client('sns')
 sender = os.getenv('MAIL_FROM')
-recipients = os.getenv('MAIL_TO','').split(',')
+recipients = [value.strip() for value in os.getenv('MAIL_TO','').split(',') if value.strip()]
 ses = boto3.client('sesv2') if sender else None
 parameter = os.getenv('GMAIL_PARAMETER')
 ssm = boto3.client('ssm') if parameter else None
@@ -64,7 +64,7 @@ def content(notice):
     return subject, text, html
 
 
-def gmail(subject, text, html):
+def gmail(subject, text, html, recipient):
     try:
         value = ssm.get_parameter(Name=parameter, WithDecryption=True)['Parameter']['Value']
     except ssm.exceptions.ParameterNotFound:
@@ -82,7 +82,7 @@ def gmail(subject, text, html):
         return False
     msg = EmailMessage(policy=SMTP)
     msg['From'] = f'JLPT Review <{sender}>'
-    msg['Bcc'] = ', '.join(recipients)
+    msg['To'] = recipient
     msg['Subject'] = subject
     msg.set_content(text)
     msg.add_alternative(html, subtype='html')
@@ -104,19 +104,24 @@ def gmail(subject, text, html):
 def deliver(notice):
     subject, text, html = content(notice)
     if ses:
-        if ssm and gmail(subject, text, html):
+        failed = False
+        for recipient in recipients:
+            if ssm and gmail(subject,text,html,recipient):
+                continue
+            try:
+                ses.send_email(FromEmailAddress=f'JLPT Review <{sender}>',
+                    Destination={'ToAddresses':[recipient]},
+                    Content={'Simple':{'Subject':{'Data':subject,'Charset':'UTF-8'},
+                        'Body':{'Text':{'Data':text,'Charset':'UTF-8'},'Html':{'Data':html,'Charset':'UTF-8'}},
+                        'Attachments':[dict(FileName='jlpt.jpg',ContentId='jlpt-header',ContentType='image/jpeg',
+                                            ContentDisposition='INLINE',ContentTransferEncoding='BASE64',RawContent=header)]}})
+            except (ses.exceptions.MessageRejected, ses.exceptions.TooManyRequestsException):
+                failed = True
+                print('SES rejected submission alert for',recipient)
+        if not failed:
             return
-        try:
-            ses.send_email(FromEmailAddress=f'JLPT Review <{sender}>',
-                Destination={'BccAddresses':recipients},
-                Content={'Simple':{'Subject':{'Data':subject,'Charset':'UTF-8'},
-                    'Body':{'Text':{'Data':text,'Charset':'UTF-8'},'Html':{'Data':html,'Charset':'UTF-8'}},
-                    'Attachments':[dict(FileName='jlpt.jpg',ContentId='jlpt-header',ContentType='image/jpeg',
-                                        ContentDisposition='INLINE',ContentTransferEncoding='BASE64',RawContent=header)]}})
-            return
-        except (ses.exceptions.MessageRejected, ses.exceptions.TooManyRequestsException):
-            # Keep the confirmed SNS alerts during SES verification or sandbox throttling.
-            print('SES rejected submission alert. Using SNS.')
+        # Keep confirmed SNS alerts during SES verification or sandbox throttling.
+        print('Using SNS fallback.')
     sns.publish(TopicArn=os.environ['TOPIC'],Subject=subject,Message=text)
 
 

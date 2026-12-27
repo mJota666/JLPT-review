@@ -63,7 +63,9 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     db.get_item.return_value['Item']['attemptNumber'] = {'N':'2'}
     send(event('INSERT'),None)
     message = ses.send_email.call_args.kwargs
-    assert message['Destination']=={'BccAddresses':['one@example.org','two@example.org']}
+    assert ses.send_email.call_count==2
+    assert [call.kwargs['Destination'] for call in ses.send_email.call_args_list]==[
+        {'ToAddresses':['one@example.org']},{'ToAddresses':['two@example.org']}]
     simple = message['Content']['Simple']
     html = simple['Body']['Html']['Data']
     assert '01:15 · 21/12/2026' in html and 'tự luận' in html
@@ -84,24 +86,28 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
         send = runpy.run_path('aws/notify.py')['handler']
         ssm.get_parameter.side_effect = KeyError()
         send(event('INSERT'),None)
-        ses.send_email.assert_called_once()
+        assert ses.send_email.call_count==2
         post.assert_not_called()
         ssm.get_parameter.side_effect = None
         config = dict(email=os.environ['MAIL_FROM'],client_id='client',client_secret='secret',refresh_token='refresh')
         ssm.get_parameter.return_value = {'Parameter':{'Value':json.dumps(config)}}
         token = MagicMock()
         token.__enter__.return_value.read.return_value = b'{"access_token":"demo"}'
-        post.side_effect = [token,MagicMock()]
+        post.side_effect = [token,MagicMock(),token,MagicMock()]
         send(event('INSERT'),None)
-        ses.send_email.assert_called_once()
-        req = post.call_args.args[0]
+        assert ses.send_email.call_count==2
+        req = post.call_args_list[1].args[0]
         assert req.get_header('Authorization')=='Bearer demo'
         raw = urlsafe_b64decode(json.loads(req.data)['raw'])
         mail = message_from_bytes(raw,policy=email_policy.default)
-        assert mail['Bcc']=='one@example.org, two@example.org' and mail['To'] is None
+        assert mail['To']=='one@example.org' and mail['Bcc'] is None
+        second = message_from_bytes(urlsafe_b64decode(json.loads(post.call_args_list[3].args[0].data)['raw']),
+                                    policy=email_policy.default)
+        assert second['To']=='two@example.org' and second['Bcc'] is None
         assert mail.get_body(('html',)).get_content().strip()==html.strip().replace('\n','\r\n')
         assert any(p['Content-ID']=='<jlpt-header>' and p.get_content_disposition()=='inline' for p in mail.walk())
-        post.side_effect = [token,HTTPError(req.full_url,403,'denied',{},None)]
+        post.side_effect = [token,HTTPError(req.full_url,403,'denied',{},None),
+                            token,HTTPError(req.full_url,403,'denied',{},None)]
         send(event('INSERT'),None)
-        assert ses.send_email.call_count==2
+        assert ses.send_email.call_count==4
 print('Notification privacy, failure retry and replay checks passed.')
