@@ -69,6 +69,27 @@
     </div>
   </form>
 </dialog>
+<dialog id="email-setup" aria-labelledby="email-setup-title">
+  <form autocomplete="off">
+    <div class="eyebrow">Bảo vệ tài khoản</div>
+    <h2 id="email-setup-title">Xác minh email của bạn</h2>
+    <p class="note">Email dùng để khôi phục mật khẩu và nhận thông báo khi giáo viên trả điểm.</p>
+    <div class="email-step">
+      <label for="student-email">Email</label>
+      <input type="email" id="student-email" required maxlength="254" autocomplete="email" placeholder="ten@example.com">
+      <button class="primary ready">Gửi mã xác minh</button>
+    </div>
+    <div class="code-step" hidden>
+      <p>Mã gồm 6 số đã được gửi tới <strong></strong>.</p>
+      <label for="student-email-code">Mã xác minh</label>
+      <input id="student-email-code" required disabled inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+      <button class="primary ready">Xác minh email</button>
+      <button type="button" class="link change-email">Đổi email hoặc gửi lại mã</button>
+    </div>
+    <div role="alert"></div>
+    <button type="button" class="secondary later">Để sau</button>
+  </form>
+</dialog>
 <dialog id="members" aria-labelledby="members-title">
   <div class="spread"><h2 id="members-title">Học viên</h2><form method="dialog"><button class="secondary">Đóng</button></form></div>
   <input type="search" placeholder="Tìm theo tên đăng nhập" aria-label="Tìm học viên">

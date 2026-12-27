@@ -13,7 +13,7 @@ const message = document.querySelector('#status');
 const logout = document.querySelector('#logout');
 const prefix = 'jlpt:class:';
 const labels = {choice:'Chọn đáp án đúng',fill:'Điền ngữ pháp',order:'Sắp xếp câu',write:'Đặt câu'};
-let token, dirty=false;
+let token, dirty=false, profileVerified, profileEmail='', profilePrompted=false;
 const base64 = bytes => btoa(String.fromCharCode(...bytes)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
 const random = () => base64(crypto.getRandomValues(new Uint8Array(32)));
 
@@ -22,7 +22,7 @@ async function begin() {
   const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier));
   sessionStorage.setItem(prefix+'login',JSON.stringify({verifier,state}));
   location.replace(login+'/oauth2/authorize?'+new URLSearchParams({
-    response_type:'code',client_id:client,redirect_uri:redirect,scope:'openid',state,
+    response_type:'code',client_id:client,redirect_uri:redirect,scope:'openid aws.cognito.signin.user.admin',state,
     code_challenge_method:'S256',code_challenge:base64(new Uint8Array(digest))
   }));
 }
@@ -45,6 +45,7 @@ async function request(path, body) {
     body:body && JSON.stringify(body)
   });
   if (response.status === 401) throw Error('Phiên đã hết hạn. Tải lại trang rồi đăng nhập lại trong thẻ này.');
+  if (response.status === 428) throw Error('Hãy xác minh email trước khi nộp bài.');
   if (response.status===423) throw Object.assign(Error('Bài tập đang khóa.'),{locked:true});
   if (response.status === 403) throw Error('Bạn không có quyền truy cập nội dung này.');
   if (path==='/students' && body?.username) {
@@ -53,6 +54,8 @@ async function request(path, body) {
     if (response.status===503) throw Error('Chưa thể thêm vào lớp. Liên hệ quản trị viên để kiểm tra tài khoản.');
   }
   if (response.status === 409) throw Error('Dữ liệu đã thay đổi. Tải lại bài để kiểm tra trước khi thử lại.');
+  if (path.startsWith('/profile') && response.status===400) throw Error('Email hoặc mã xác minh không hợp lệ.');
+  if (path.startsWith('/profile') && response.status===429) throw Error('Bạn thao tác quá nhanh. Hãy đợi một lúc rồi thử lại.');
   if (!response.ok) throw Error('Không thể hoàn tất yêu cầu. Hãy kiểm tra kết nối và thử lại.');
   return response.json();
 }
@@ -155,6 +158,59 @@ async function refresh() {
   const data=await request('/class?assignment='+(history.state?.number||'all'));
   document.querySelector('#identity').textContent=data.name;
   show(data);
+  if (data.role==='student' && profileVerified!==true && !profilePrompted) await loadProfile();
+}
+
+async function loadProfile() {
+  const profile=await request('/profile');
+  profileVerified=profile.emailVerified;
+  profileEmail=profile.email||'';
+  if (!profileVerified) {
+    profilePrompted=true;
+    showEmailSetup();
+  }
+}
+
+function showEmailSetup() {
+  const box=document.querySelector('#email-setup');
+  const form=box.querySelector('form');
+  const emailStep=form.querySelector('.email-step'),codeStep=form.querySelector('.code-step');
+  const email=form.querySelector('#student-email'),code=form.querySelector('#student-email-code');
+  const target=codeStep.querySelector('strong'),alert=form.querySelector('[role=alert]');
+  const later=form.querySelector('.later'),change=form.querySelector('.change-email');
+  const showCode=()=>{
+    emailStep.hidden=true; codeStep.hidden=false; email.disabled=true; code.disabled=false;
+    target.textContent=profileEmail; code.value='';
+    code.focus();
+  };
+  const showEmail=()=>{
+    codeStep.hidden=true; emailStep.hidden=false; code.disabled=true; email.disabled=false;
+    email.value=profileEmail; email.focus();
+  };
+  alert.textContent='';
+  profileEmail?showCode():showEmail();
+  later.onclick=()=>box.close();
+  change.onclick=showEmail;
+  form.onsubmit=async event=>{
+    event.preventDefault();
+    form.inert=true;
+    alert.textContent='';
+    try {
+      if (!emailStep.hidden) {
+        const result=await request('/profile',{email:email.value.trim()});
+        profileEmail=result.email;
+        showCode();
+      } else {
+        const result=await request('/profile/verify',{code:code.value.trim()});
+        profileEmail=result.email;
+        profileVerified=true;
+        box.close();
+        message.textContent='Email đã được xác minh. Bạn có thể khôi phục mật khẩu và nhận thông báo trả điểm.';
+      }
+    } catch (e) {alert.textContent=e.message;}
+    finally {form.inert=false;}
+  };
+  if (!box.open) box.showModal();
 }
 function outcome(s) {
   if (!s) return 'Chưa nộp';
@@ -614,7 +670,7 @@ function dashboard(data) {
     const done=draft?.done??Object.values(draft?.answers||{}).filter(v=>v.length).length;
     const locked=task.locked&&!teacher;
     const label=teacher?'Xem bài nộp':locked?'Đã khóa':state?'Xem kết quả':done?'Làm tiếp':'Làm bài';
-    const open=action(label,()=>locked?lockedNotice(lessonName(number)):openTask(number),'primary');
+    const open=action(label,()=>locked?lockedNotice(lessonName(number)):openTask(number,false,!teacher&&!state),'primary');
     if (!locked) open.append(icon('right'));
     open.setAttribute('aria-label',label+' · '+lessonName(number));
     const art=group('task-art',el('span',lessonName(number)));
@@ -697,6 +753,10 @@ function showAttemptHistory(task) {
   box.showModal();
 }
 async function openTask(number,notes=false,fresh=false) {
+  if (fresh && profileVerified===false) {
+    showEmailSetup();
+    return;
+  }
   app.inert=true;
   try {
     const data=await request('/class?assignment='+number+(fresh?'&attempt=new':''));

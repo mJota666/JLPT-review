@@ -35,6 +35,7 @@ page.setDefaultTimeout(3000);
  for(const task of tasks.slice(1)) edits[task.number]={title:task.title,locked:false,revision:0,
    questions:bank.slice(0,10).map(q=>({prompt:q.prompt,choices:q.choices,correct:q.choices.indexOf(q.answer),why:q.why}))};
  let record=s;
+ let emailVerified=false,profileEmail='';
 
  await page.addInitScript(()=>sessionStorage.setItem('jlpt:class:login',JSON.stringify({state:'demo',verifier:'demo'})));
  await page.route('**/oauth2/token',route=>route.fulfill({json:{access_token:'demo'}}));
@@ -42,6 +43,17 @@ page.setDefaultTimeout(3000);
  await page.route('https://*.execute-api.ap-southeast-1.amazonaws.com/**',route=>{
    const req=route.request(),key=new URL(req.url()).pathname;
    if(req.method()==='OPTIONS')return route.fulfill({status:204});
+
+   if(key==='/profile'&&req.method()==='GET')return route.fulfill({json:{email:profileEmail,emailVerified}});
+   if(key==='/profile'){
+     profileEmail=req.postDataJSON().email.toLowerCase();
+     return route.fulfill({json:{email:profileEmail,emailVerified:false}});
+   }
+   if(key==='/profile/verify'){
+     assert.equal(req.postDataJSON().code,'123456');
+     emailVerified=true;
+     return route.fulfill({json:{email:profileEmail,emailVerified:true}});
+   }
 
    if(key==='/students' && req.postDataJSON().permanent){
      assert.equal(record.role,'teacher');
@@ -137,6 +149,13 @@ page.setDefaultTimeout(3000);
  assert.equal(new URL(page.url()).searchParams.get('redirect_uri'),base+'classroom.html');
 
  await start(s);
+ await page.waitForSelector('#email-setup[open]');
+ await page.fill('#student-email','Student@Example.org');
+ await click('#email-setup .email-step .primary');
+ await page.fill('#student-email-code','123456');
+ await click('#email-setup .code-step .primary');
+ await page.waitForSelector('#email-setup[open]',{state:'detached'});
+ assert.equal(profileEmail,'student@example.org');
  await page.evaluate(()=>document.querySelector('#app').setAttribute('aria-busy','true'));
  assert.equal(await page.locator('.classroom-loader').isVisible(),true);
  assert.match(await page.locator('.classroom-loader').innerText(),/Đang mở lớp học/);

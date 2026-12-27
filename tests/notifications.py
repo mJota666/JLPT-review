@@ -24,7 +24,8 @@ db, sns = Mock(), Mock()
 with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), \
      patch.dict(os.environ, TABLE='local', TOPIC='test', CLASS_URL='https://example.org/classroom', MAIL_FROM=''), \
      patch('time.sleep'):
-    send = runpy.run_path('aws/notify.py')['handler']
+    module = runpy.run_path('aws/notify.py')
+    send = module['handler']
     key = {'PK':{'S':'MAIL#n3'},'SK':{'S':'03#student'}}
 
     def event(kind, keys=key):
@@ -49,6 +50,11 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
     message = sns.publish.call_args.kwargs['Message']
     assert all(s in message for s in ['learner','Bài 3','Ngữ pháp',os.environ['CLASS_URL']])
     assert 'private' not in message
+    graded = {'student':{'S':'learner'},'lesson':{'S':'Bài 1 & 2'},'title':{'S':'Ôn ngữ pháp'},
+              'attemptNumber':{'N':'3'},'kind':{'S':'GRADED'},'recipient':{'S':'learner@example.org'},
+              'releasedAt':{'S':'2026-12-20T18:15:00+00:00'}}
+    subject,grade_text,grade_html = module['content'](graded)
+    assert 'đã được chấm' in subject and 'Xem điểm và nhận xét' in grade_html and '2/40' not in grade_text
     db.get_item.return_value = {}
     send(event('INSERT'),None)
     sns.publish.assert_called_once()
@@ -106,6 +112,16 @@ with patch.dict(sys.modules, boto3=Mock(client={'dynamodb':db,'sns':sns}.get)), 
         assert second['To']=='two@example.org' and second['Bcc'] is None
         assert mail.get_body(('html',)).get_content().strip()==html.strip().replace('\n','\r\n')
         assert any(p['Content-ID']=='<jlpt-header>' and p.get_content_disposition()=='inline' for p in mail.walk())
+        db.get_item.return_value = {'Item':graded}
+        post.reset_mock(side_effect=True)
+        post.side_effect = [token,MagicMock()]
+        send(event('INSERT'),None)
+        grade_mail = message_from_bytes(urlsafe_b64decode(json.loads(post.call_args_list[1].args[0].data)['raw']),
+                                        policy=email_policy.default)
+        assert grade_mail['To']=='learner@example.org' and 'đã được chấm' in grade_mail['Subject']
+        db.get_item.return_value = {'Item':{k:{'S':v} for k,v in dict(student='learner',lesson='Bài 1 & 2',
+            title='<img src=bad>',phase='PENDING',submittedAt='2026-12-20T18:15:00+00:00').items()}}
+        db.get_item.return_value['Item']['attemptNumber'] = {'N':'2'}
         post.side_effect = [token,HTTPError(req.full_url,403,'denied',{},None),
                             token,HTTPError(req.full_url,403,'denied',{},None)]
         send(event('INSERT'),None)

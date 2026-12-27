@@ -34,10 +34,40 @@ class TransactionCanceledException(Exception):
 
 
 class FakePool:
-    exceptions = types.SimpleNamespace(UserNotFoundException=KeyError,TooManyRequestsException=TimeoutError)
+    exceptions = types.SimpleNamespace(UserNotFoundException=KeyError,TooManyRequestsException=TimeoutError,
+        CodeMismatchException=ValueError,ExpiredCodeException=EOFError,AliasExistsException=FileExistsError,
+        LimitExceededException=OverflowError,InvalidParameterException=TypeError)
 
     def __init__(self):
         self.deleted = []
+        self.users = {}
+
+    def add(self, username, email='', verified=False):
+        self.users[username] = {'email':email,'email_verified':'true' if verified else 'false'}
+
+    @staticmethod
+    def username(token):
+        return token.split(':',1)[1]
+
+    def attributes(self, username):
+        return [{'Name':key,'Value':value} for key,value in self.users[username].items() if value]
+
+    def get_user(self, AccessToken):
+        username = self.username(AccessToken)
+        return {'Username':username,'UserAttributes':self.attributes(username)}
+
+    def update_user_attributes(self, AccessToken, UserAttributes):
+        username = self.username(AccessToken)
+        self.users[username].update({item['Name']:item['Value'] for item in UserAttributes})
+        self.users[username]['email_verified'] = 'false'
+
+    def verify_user_attribute(self, AccessToken, AttributeName, Code):
+        if Code!='123456':
+            raise ValueError()
+        self.users[self.username(AccessToken)][AttributeName+'_verified'] = 'true'
+
+    def admin_get_user(self, UserPoolId, Username):
+        return {'Username':Username,'UserAttributes':self.attributes(Username)}
 
     def admin_delete_user(self, **request):
         self.deleted.append(request)
@@ -137,6 +167,7 @@ rules = {
 }
 db.seed(roster,'MEMBER#student',classRole='student',displayName='student')
 db.seed(roster,'MEMBER#legacy-student',classRole='student',displayName='legacy-student')
+db.seed(roster,'MEMBER#profile-student',classRole='student',displayName='profile-student')
 db.seed(roster,'MEMBER#teacher',classRole='teacher',displayName='teacher')
 db.seed(roster,'MEMBER#delete-me',classRole='removed',displayName='delete-me')
 db.seed('USER#delete-me',roster)
@@ -150,10 +181,15 @@ db.seed(work,'WORK#legacy-student',quizVersion='v1',answers={'q1':'a'},autoScore
 db.seed(work,'STATE#delete-me',phase='RELEASED',autoEarned=1,autoMax=1,manualMax=0,totalEarned=1)
 db.seed(work,'WORK#delete-me#attempt',answers={'q1':'a'})
 db.seed('MAIL#n3','01#delete-me#notice',student='delete-me')
+pool.add('student','student@example.org',True)
+pool.add('legacy-student','legacy@example.org',True)
+pool.add('profile-student')
+pool.add('delete-me')
 
 
 def event(uid, role, method, path, query=None, body=None):
     return {'rawPath':path, 'queryStringParameters':query or {},
+            'headers':{'authorization':'Bearer token:'+uid},
             'body':json.dumps(body,ensure_ascii=False) if body is not None else None,
             'requestContext':{'http':{'method':method},'authorizer':{'jwt':{'claims':{
                 'token_use':'access','sub':uid}}}}}
@@ -163,6 +199,19 @@ first = api['route'](event('student','student','POST','/submit',{'assignment':'0
     {'answers':{'q1':'a'},'requestId':'try-1','version':'v1','types':['choice']}))
 assert first['attemptNumber'] == 1 and first['state']['totalEarned'] == 1
 assert first['selectedTypes'] == ['choice'] and len(first['questions']) == 1
+
+profile = api['route'](event('profile-student','student','GET','/profile'))
+assert profile == {'email':'','emailVerified':False}
+try:
+    api['route'](event('profile-student','student','POST','/submit',{'assignment':'01'},
+        {'answers':{'q1':'a'},'requestId':'blocked','version':'v1','types':['choice']}))
+except api['Invalid'] as error:
+    assert error.args == (428,)
+else:
+    raise AssertionError('Unverified student submitted work')
+api['route'](event('profile-student','student','POST','/profile',body={'email':'Learner@Example.org'}))
+verified = api['route'](event('profile-student','student','POST','/profile/verify',body={'code':'123456'}))
+assert verified == {'email':'learner@example.org','emailVerified':True}
 
 second = api['route'](event('student','student','POST','/submit',{'assignment':'01'},
     {'answers':{'q4':'私の文です'},'requestId':'try-2','version':'v1','types':['write']}))
@@ -179,6 +228,8 @@ released = api['route'](event('teacher','teacher','POST','/review/student',
     {'assignment':'01','attempt':'try-2'},
     {'marks':{'q4':{'points':1,'feedback':'Tốt'}},'revision':0,'release':True}))
 assert released['state']['totalEarned'] == 1 and released['marks']['q4']['feedback'] == 'Tốt'
+grade_notice = db.items[('MAIL#n3','GRADE#01#student#try-2')]
+assert grade_notice['recipient'] == 'student@example.org' and grade_notice['kind'] == 'GRADED'
 
 latest = api['route'](event('student','student','GET','/class',{'assignment':'01'}))
 assert latest['attemptId'] == 'try-2' and latest['state']['phase'] == 'RELEASED'

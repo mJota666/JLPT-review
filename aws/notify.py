@@ -1,4 +1,4 @@
-"""Send a teacher alert only for a committed N3 submission."""
+"""Send committed submission and released-grade alerts."""
 import json
 import os
 import time
@@ -25,18 +25,27 @@ header = b64decode('')  # Filled by pilot.py for the inline Lambda.
 
 def content(notice):
     student, lesson, title = (notice[k]['S'] for k in ('student','lesson','title'))
+    graded = notice.get('kind',{}).get('S') == 'GRADED'
     attempt = notice.get('attemptNumber',{}).get('N')
     if attempt:
         lesson += ' · Lần ' + attempt
     url = os.environ['CLASS_URL']
-    when = notice.get('submittedAt',{}).get('S')
+    when = notice.get('releasedAt' if graded else 'submittedAt',{}).get('S')
     if when:
         when = datetime.fromisoformat(when).astimezone(timezone(timedelta(hours=7))).strftime('%H:%M · %d/%m/%Y')
-    status = {'PENDING':'Có phần tự luận cần chấm', 'RELEASED':'Đã chấm tự động'}.get(notice.get('phase',{}).get('S'),'Đã nhận bài')
-    subject = f'JLPT N3 | {student} đã nộp {lesson}'
-    text = f'{student} đã nộp {lesson} – {title}.\n{status}.\n' + (f'{when} (giờ Việt Nam)\n' if when else '') + f'\nVào lớp xem bài nộp:\n{url}'
+    status = ('Giáo viên đã trả điểm và nhận xét' if graded else
+      {'PENDING':'Có phần tự luận cần chấm', 'RELEASED':'Đã chấm tự động'}.get(notice.get('phase',{}).get('S'),'Đã nhận bài'))
+    subject = f'JLPT N3 | {lesson} đã được chấm' if graded else f'JLPT N3 | {student} đã nộp {lesson}'
+    text = ((f'{lesson} – {title} đã được giáo viên chấm.\n{status}.\n' if graded else
+      f'{student} đã nộp {lesson} – {title}.\n{status}.\n')+
+      (f'{when} (giờ Việt Nam)\n' if when else '')+f'\nĐăng nhập để xem:\n{url}')
     name, assignment, link = map(escape,(student,lesson+' · '+title,url))
     stamp = f'<br>{when} (giờ Việt Nam)' if when else ''
+    eyebrow = 'ĐÃ TRẢ ĐIỂM' if graded else 'BÀI NỘP MỚI'
+    event_line = 'Giáo viên đã chấm xong bài của bạn' if graded else f'<strong>{name}</strong> đã nộp bài'
+    button = 'Xem điểm và nhận xét' if graded else 'Vào lớp xem bài nộp'
+    footer = ('Đăng nhập bằng tài khoản học viên để xem điểm và nhận xét riêng.' if graded else
+              'Đăng nhập bằng tài khoản giáo viên để xem bài làm và nhận xét riêng cho học viên.')
     html = f"""<!doctype html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#fff5f8;color:#412637;font:16px/1.55 Arial,sans-serif">
@@ -47,17 +56,17 @@ def content(notice):
 <tr><td bgcolor="#ffe5ef" style="border-radius:19px 19px 0 0">
 <img src="cid:jlpt-header" width="600" alt="JLPT Review" style="display:block;width:100%;height:auto;border-radius:19px 19px 0 0;font:bold 24px Arial;color:#412637"></td></tr>
 <tr><td style="padding:30px 6%;font-family:Arial,sans-serif">
-<p style="margin:0 0 8px;color:#993357;font-size:12px;font-weight:bold;letter-spacing:1.5px">JLPT N3 &nbsp; / &nbsp; BÀI NỘP MỚI</p>
+<p style="margin:0 0 8px;color:#993357;font-size:12px;font-weight:bold;letter-spacing:1.5px">JLPT N3 &nbsp; / &nbsp; {eyebrow}</p>
 <h1 style="margin:0 0 22px;font-size:26px;line-height:1.35;color:#412637">{assignment}</h1>
 <table role="presentation" width="100%" cellspacing="0" cellpadding="0" bgcolor="#fff5f8" style="border-radius:12px">
 <tr><td style="padding:18px 20px;font:16px/1.6 Arial,sans-serif;color:#412637;overflow-wrap:anywhere">
-<strong>{name}</strong> đã nộp bài<span style="color:#725567;font-size:14px">{stamp}</span>
+{event_line}<span style="color:#725567;font-size:14px">{stamp}</span>
 <div style="margin-top:10px;font-size:14px;font-weight:bold;color:#993357">{status}</div></td></tr>
 </table>
 <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:24px"><tr><td bgcolor="#ac3569" style="border-radius:10px">
-<a href="{link}" style="display:inline-block;padding:14px 24px;font:bold 16px Arial,sans-serif;color:#fff;text-decoration:none">Vào lớp xem bài nộp &nbsp; &#8594;</a>
+<a href="{link}" style="display:inline-block;padding:14px 24px;font:bold 16px Arial,sans-serif;color:#fff;text-decoration:none">{button} &nbsp; &#8594;</a>
 </td></tr></table>
-<p style="margin:24px 0 0;padding-top:18px;border-top:1px solid #f0d8e2;font:14px/1.6 Arial,sans-serif;color:#725567">Đăng nhập bằng tài khoản giáo viên để xem bài làm và nhận xét riêng cho học viên.</p>
+<p style="margin:24px 0 0;padding-top:18px;border-top:1px solid #f0d8e2;font:14px/1.6 Arial,sans-serif;color:#725567">{footer}</p>
 </td></tr></table>
 <p style="margin:16px 0 0;font:13px Arial,sans-serif;color:#725567">JLPT Review &nbsp; · &nbsp; Thông báo tự động từ lớp JLPT N3</p>
 </td></tr></table></body></html>"""
@@ -103,6 +112,12 @@ def gmail(subject, text, html, recipient):
 
 def deliver(notice):
     subject, text, html = content(notice)
+    student_recipient = notice.get('recipient',{}).get('S')
+    if student_recipient:
+        if ssm and gmail(subject,text,html,student_recipient):
+            return
+        print('Student grade alert could not be delivered through Gmail.')
+        return
     if ses:
         failed = False
         for recipient in recipients:

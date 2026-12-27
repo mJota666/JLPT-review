@@ -25,15 +25,17 @@ def add(name, kind, **properties):
 
 add('Pool', 'Cognito::UserPool', UserPoolTier='LITE',
     AdminCreateUserConfig={'AllowAdminCreateUserOnly': True},
+    AutoVerifiedAttributes=['email'],
     UsernameConfiguration={'CaseSensitive': False},
-    AccountRecoverySetting={'RecoveryMechanisms': [{'Name': 'admin_only', 'Priority': 1}]},
+    AccountRecoverySetting={'RecoveryMechanisms': [{'Name': 'verified_email', 'Priority': 1}]},
     Policies={'PasswordPolicy': dict(MinimumLength=8, RequireLowercase=True, RequireUppercase=False,
                                      RequireNumbers=True, RequireSymbols=False, TemporaryPasswordValidityDays=7)})
 resources['Pool'].update(DeletionPolicy='Retain', UpdateReplacePolicy='Retain')
 add('Login', 'Cognito::UserPoolDomain', UserPoolId=ref('Pool'), ManagedLoginVersion=1,
     Domain=sub('jlpt-${AWS::StackName}-${AWS::AccountId}'))
 add('Client', 'Cognito::UserPoolClient', UserPoolId=ref('Pool'), GenerateSecret=False,
-    AllowedOAuthFlowsUserPoolClient=True, AllowedOAuthFlows=['code'], AllowedOAuthScopes=['openid'],
+    AllowedOAuthFlowsUserPoolClient=True, AllowedOAuthFlows=['code'],
+    AllowedOAuthScopes=['openid','aws.cognito.signin.user.admin'],
     SupportedIdentityProviders=['COGNITO'], ExplicitAuthFlows=['ALLOW_REFRESH_TOKEN_AUTH'],
     CallbackURLs=[page], LogoutURLs=[page], PreventUserExistenceErrors='ENABLED',
     EnableTokenRevocation=True, AccessTokenValidity=1, IdTokenValidity=1, RefreshTokenValidity=1,
@@ -45,7 +47,8 @@ add('Role', 'IAM::Role', AssumeRolePolicyDocument={'Version':'2012-10-17', 'Stat
         dict(Effect='Allow', Action=['dynamodb:GetItem','dynamodb:Query','dynamodb:Scan','dynamodb:PutItem','dynamodb:DeleteItem',
                                      'dynamodb:UpdateItem','dynamodb:ConditionCheckItem','dynamodb:BatchWriteItem'],
              Resource=sub('${Classroom.Arn}')),
-        dict(Effect='Allow', Action=['cognito-idp:AdminCreateUser','cognito-idp:AdminDeleteUser'], Resource=sub('${Pool.Arn}')),
+        dict(Effect='Allow', Action=['cognito-idp:AdminCreateUser','cognito-idp:AdminDeleteUser','cognito-idp:AdminGetUser'],
+             Resource=sub('${Pool.Arn}')),
         dict(Effect='Allow', Action=['logs:CreateLogStream','logs:PutLogEvents'], Resource=sub('${Logs.Arn}'))]})])
 add('Function', 'Lambda::Function', FunctionName=sub('${AWS::StackName}-api'),
     Role=sub('${Role.Arn}'), Runtime='python3.13', Handler='index.handler', MemorySize=256, Timeout=15,
@@ -109,6 +112,8 @@ add('Invoke', 'Lambda::Permission', FunctionName=ref('Function'), Action='lambda
     SourceArn=sub('arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*/*/*'))
 routes = {'ClassRoute':'GET /class', 'SubmitRoute':'POST /submit', 'EnrollRoute':'POST /students',
           'EditRoute':'POST /assignment', 'EditorRoute':'GET /assignment',
+          'ProfileRoute':'GET /profile', 'ProfileUpdateRoute':'POST /profile',
+          'ProfileVerifyRoute':'POST /profile/verify',
           'ReadReviewRoute':'GET /review/{student}', 'GradeRoute':'POST /review/{student}'}
 for name, route in routes.items():
     add(name, 'ApiGatewayV2::Route', ApiId=ref('Api'), RouteKey=route,

@@ -143,6 +143,53 @@ def payload(event):
     return body
 
 
+def access_token(event):
+    header = (event.get('headers') or {}).get('authorization','')
+    require(header.startswith('Bearer ') and len(header)>7,401)
+    return header[7:]
+
+
+def user_attributes(pool, token):
+    user = pool.get_user(AccessToken=token)
+    return {item['Name']:item['Value'] for item in user.get('UserAttributes',[])}
+
+
+def profile(event, method, path):
+    pool = boto3.client('cognito-idp')
+    token = access_token(event)
+    if method=='GET' and path=='/profile':
+        attributes = user_attributes(pool,token)
+        return {'email':attributes.get('email',''),'emailVerified':attributes.get('email_verified')=='true'}
+    body = payload(event)
+    try:
+        if method=='POST' and path=='/profile':
+            require(set(body)=={'email'})
+            email = body['email'].strip().lower() if isinstance(body['email'],str) else ''
+            require(len(email)<=254 and re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',email))
+            pool.update_user_attributes(AccessToken=token,UserAttributes=[{'Name':'email','Value':email}])
+            return {'email':email,'emailVerified':False}
+        if method=='POST' and path=='/profile/verify':
+            require(set(body)=={'code'} and isinstance(body['code'],str) and re.fullmatch(r'[0-9]{6}',body['code']))
+            pool.verify_user_attribute(AccessToken=token,AttributeName='email',Code=body['code'])
+            attributes = user_attributes(pool,token)
+            return {'email':attributes.get('email',''),'emailVerified':True}
+    except (pool.exceptions.CodeMismatchException,pool.exceptions.ExpiredCodeException):
+        raise Invalid(400)
+    except pool.exceptions.AliasExistsException:
+        raise Invalid(409)
+    except (pool.exceptions.TooManyRequestsException,pool.exceptions.LimitExceededException):
+        raise Invalid(429)
+    except pool.exceptions.InvalidParameterException:
+        raise Invalid(400)
+    raise Invalid(404)
+
+
+def verified_email(username):
+    user = boto3.client('cognito-idp').admin_get_user(UserPoolId=os.environ['POOL'],Username=username)
+    attributes = {item['Name']:item['Value'] for item in user.get('UserAttributes',[])}
+    return attributes.get('email') if attributes.get('email_verified')=='true' else None
+
+
 def enroll_student(body, auth, uid):
     require(set(body)=={'username','password'})
     name, password = body['username'], body['password']
@@ -267,6 +314,9 @@ def route(event):
     teacher = role == 'teacher'
     auth = guard(roster,'MEMBER#'+uid,'classRole = :r',{':r':encode(role)})
     path, method = event['rawPath'],ctx['http']['method']
+    if path in ('/profile','/profile/verify'):
+        require(role=='student',403)
+        return profile(event,method,path)
     if (method,path)==('POST','/students'):
         require(teacher,403)
         body = payload(event)
@@ -374,6 +424,8 @@ def route(event):
     if method=='POST':
         body = payload(event)
         if not teacher:
+            attributes = user_attributes(boto3.client('cognito-idp'),access_token(event))
+            require(attributes.get('email_verified')=='true',428)
             require(set(body)=={'answers','requestId','version','types'})
             require(body['version']==version,409)
             token = body['requestId']
@@ -466,13 +518,20 @@ def route(event):
                     UpdateExpression='SET phase = :done, manualEarned = :m, totalEarned = autoEarned + :m, releasedBy = :u, releasedAt = :t',
                     ExpressionAttributeValues={**pending,':done':encode('RELEASED'),':m':encode(total),':u':encode(uid),':t':encode(now)})}
             writes = [auth,review,action]
-            if attempt and latest.get('attemptId')==attempt:
-                if body['release']:
+            if body['release']:
+                if attempt and latest.get('attemptId')==attempt:
                     writes.append({'Update':dict(TableName=table,Key=fields(PK=work,SK=latestKey),
                         ConditionExpression='attemptId = :a AND phase = :p',
                         UpdateExpression='SET phase = :done, manualEarned = :m, totalEarned = autoEarned + :m, releasedBy = :u, releasedAt = :t',
                         ExpressionAttributeValues={':a':encode(attempt),**pending,':done':encode('RELEASED'),
                                                    ':m':encode(total),':u':encode(uid),':t':encode(now)})})
+                email = verified_email(student['displayName'])
+                if email:
+                    lesson = 'Bài 1 & 2' if number=='01' else 'Bài '+str(int(number))
+                    notice_id = attempt or 'legacy'
+                    writes.append(put('MAIL#n3','GRADE#'+number+'#'+target+'#'+notice_id,
+                        kind='GRADED',recipient=email,student=student['displayName'],lesson=lesson,
+                        title=info['title'],attemptNumber=state.get('attemptNumber',1),releasedAt=now))
             db.transact_write_items(TransactItems=writes)
             state = read(work,stateKey)
 
